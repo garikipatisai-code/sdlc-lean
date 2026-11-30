@@ -566,18 +566,37 @@ export const checkEnvelopeFile = (root = process.cwd(), file) => {
 
 export const readGate = (root = process.cwd()) => {
   const p = gatePath(root);
-  let st;
-  try {
-    st = fs.lstatSync(p);
-  } catch (err) {
-    if (err.code === 'ENOENT') return null;
-    fail('invalid-marker', `cannot stat ${GATE_REL}: ${err.message}`);
+  const statGate = () => {
+    let st;
+    try {
+      st = fs.lstatSync(p);
+    } catch (err) {
+      if (err.code === 'ENOENT') return false;
+      fail('invalid-marker', `cannot stat ${GATE_REL}: ${err.message}`);
+    }
+    if (st.isSymbolicLink()) fail('invalid-marker', `${GATE_REL} must not be a symlink`);
+    if (!st.isFile()) fail('invalid-marker', `${GATE_REL} must be a regular file`);
+    return true;
+  };
+  if (!statGate()) return null;
+  let text = fs.readFileSync(p, 'utf8');
+  // approveMachineGate creates the marker with `wx` before writing its JSON,
+  // so a concurrent reader can see the file at zero bytes. Wait briefly for
+  // the writer to finish, then treat a still-empty marker as an active gate
+  // (double-gate), not a JSON parse error. Non-empty corrupt JSON still fails
+  // as invalid-marker below.
+  if (text === '') {
+    const waitBuf = new Int32Array(new SharedArrayBuffer(4));
+    for (let attempt = 0; attempt < 5 && text === ''; attempt += 1) {
+      Atomics.wait(waitBuf, 0, 0, 10);
+      if (!statGate()) return null;
+      text = fs.readFileSync(p, 'utf8');
+    }
   }
-  if (st.isSymbolicLink()) fail('invalid-marker', `${GATE_REL} must not be a symlink`);
-  if (!st.isFile()) fail('invalid-marker', `${GATE_REL} must be a regular file`);
+  if (text === '') fail('double-gate', `${GATE_REL} is an empty in-flight marker: a spec gate is already active`);
   let parsed;
   try {
-    parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+    parsed = JSON.parse(text);
   } catch (err) {
     fail('invalid-marker', `${GATE_REL} is not valid JSON: ${err.message}`);
   }

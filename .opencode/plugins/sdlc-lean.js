@@ -1963,31 +1963,28 @@ export const recordHostEvidence = async (event, root) => {
   }
 };
 
-// --- Quota tracker (free-first, pure unwired exports; D-011-style seam) -------
+// --- Quota tracker (free-first; selection helpers unwired, cooldown recording wired) ---
 // Frozen free pool, dynamic session-model fallback resolver (no hardcode),
 // quota-error classification (429/provider-error only), admission
 // (settled+outstanding+next <= cap), circuit states, cooldown_until strict
-// format, cheap probe steps, and secret-like refusal. No hook calls these
-// helpers; pass-through by default.
+// format, cheap probe steps, and secret-like refusal. Selection helpers are
+// not wired into hooks; the V2 execute.after hook only calls recordCooldownOnFailure.
 // VOCAB MIRROR: this POOL/FALLBACK/ACCOUNTS/DENYLIST/CIRCUIT_STATES vocabulary
 // is duplicated in scripts/research/phase.mjs
 // (QUOTA_POOL/QUOTA_FALLBACK/QUOTA_ALLOWED_ACCOUNTS/QUOTA_DENYLIST/QUOTA_CIRCUIT_STATES)
-// and eval/lib/free-models.mjs (FALLBACK_TRIO == POOL tail, opencode-go 3-tail).
-// Keep both in sync on edits (intentional duplication: V1/V2 compat + drift
-// risk accepted over shared-module coupling). Tests pin both copies.
-// CROSS-PIN (P0 Task3, QUOTA_VOCAB_PIN@1): POOL tail == FALLBACK_TRIO;
-// DENYLIST muse-spark-1.3 must match QUOTA_DENYLIST; no shared import (zero-dep).
+// and eval/lib/free-models.mjs (FALLBACK_TRIO). Keep all three in sync on edits
+// (intentional duplication: V1/V2 compat + drift risk accepted over shared-module
+// coupling). No shared import (zero-dep). Tests pin all three copies.
+// CROSS-PIN (MUSCLE pin, QUOTA_VOCAB_PIN@2): POOL == QUOTA_POOL == FALLBACK_TRIO
+// == the single MUSCLE link 'opencode-go/hy4-flash-free'. No 3-tail, no
+// round-robin. A 429/provider-error on it → resolveNextFreeLink returns null →
+// stop + escalate; never substitute another free model, never auto-paid, never
+// silently downgrade quality. DENYLIST muse-spark-1.3 must match QUOTA_DENYLIST.
 // isSecretLike here is a token-shape heuristic only; phase.mjs uses the
 // stricter SECRET_VALUE_RES + isSecretKey key-name guard. Patterns intentionally
 // differ (best-effort, not a guarantee); do not merge.
-export const QUOTA_VOCAB_PIN = '1';
-export const POOL = Object.freeze([
-  'console-openrouter/nvidia/nemotron-3.5-super-vl:free',
-  'console-openrouter2/nvidia/nemotron-3.5-super-vl:free',
-  'opencode-go/crouton-alpha-free',
-  'opencode-go/beam-free',
-  'opencode-go/iceman-contributor-free',
-]);
+export const QUOTA_VOCAB_PIN = '2';
+export const POOL = Object.freeze(['opencode-go/hy4-flash-free']);
 export const FALLBACK = null; // dynamic via resolveFallback(sessionModel, account); no hardcoded model
 export const QUOTA_FALLBACK = FALLBACK; // alias kept in sync with scripts/research/phase.mjs (null, no hardcoded model)
 export const ACCOUNTS = Object.freeze(['console-openrouter', 'console-openrouter2', 'opencode-go']);
@@ -2001,6 +1998,9 @@ export const ACCOUNTS = Object.freeze(['console-openrouter', 'console-openrouter
 // prefix). Resolver returns identity only; caller checks cost/cap — a
 // paid session model is allowed ONLY with cap+ask (cap enforced at
 // dispatch, not here).
+// MUSCLE pin: POOL is a single link (opencode-go/hy4-flash-free). On
+// 429/provider-error resolveNextFreeLink returns null → stop + escalate;
+// never substitute another free model, never auto-paid.
 // TTL/staleness (LOW): free discovery is cached for discovery only,
 // bound 60s (default); caller must revalidate isFree() (isSafeModel)
 // immediately before dispatch/beginDispatch — dispatch validates
@@ -2130,6 +2130,7 @@ export const buildFreePool = (models, nowOrOpts) => {
   }
 };
 
+// Legacy discovery helper: not used by dispatch; MUSCLE selection is the single POOL/QUOTA_POOL pin.
 export const nextFreeLink = (pool, state) => {
   try {
     if (!Array.isArray(pool) || pool.length === 0) return null;
@@ -2232,11 +2233,11 @@ export const admitsForFreeModel = (idOrModel, usage, opts) => {
 export const admitsForFreeSource = admitsForFreeModel;
 export const admitsWithCap = admitsForFreeModel;
 
+// Discovery/eval only — never dispatch; MUSCLE selection is POOL/QUOTA_POOL only.
 // Unified free pool: frozen POOL ids first, then live capability-admitted
 // ids (buildFreePool) deduped, order-preserving. Live may hold capability
 // objects (isFreeCapable) and/or string ids (isSafeModel string-path, old
-// graders pin it). Returns string ids only so round-robin/429/cooldown/BRAIN
-// wiring is unchanged. Never throws; empty live → [...POOL].
+// graders pin it). Returns string ids only. Never throws; empty live → [...POOL].
 export const buildUnifiedFreePool = (liveModels, nowOrOpts) => {
   try {
     const out = [...POOL];
@@ -2704,6 +2705,8 @@ export const resolveNextFreeLink = (pool, failedId, predicates) => {
   try {
     if (!Array.isArray(pool)) return null;
     const opts = predicates && typeof predicates === 'object' && !Array.isArray(predicates) ? predicates : {};
+    const bareId = (v) => (typeof v === 'string' ? v.split('#')[0] : v);
+    const failedBare = bareId(failedId);
     const isDenied = typeof opts.isDenied === 'function' ? opts.isDenied
       : (typeof opts.isDeniedModel === 'function' ? opts.isDeniedModel
         : (typeof opts.isDeniedQuotaModel === 'function' ? opts.isDeniedQuotaModel : isDeniedModel));
@@ -2726,9 +2729,9 @@ export const resolveNextFreeLink = (pool, failedId, predicates) => {
       }
       const extra = opts.cooldowns ?? opts.cooldown ?? opts.cool ?? opts.cooling ?? null;
       if (Array.isArray(extra)) {
-        for (const id of extra) if (typeof id === 'string' && id) fileCooled.add(id);
+        for (const id of extra) if (typeof id === 'string' && id) { fileCooled.add(id); fileCooled.add(bareId(id)); }
       } else if (extra instanceof Set) {
-        for (const id of extra) if (typeof id === 'string' && id) fileCooled.add(id);
+        for (const id of extra) if (typeof id === 'string' && id) { fileCooled.add(id); fileCooled.add(bareId(id)); }
       }
       if (dir) {
         const nowOpt = opts.now ?? opts.nowMs ?? undefined;
@@ -2737,7 +2740,7 @@ export const resolveNextFreeLink = (pool, failedId, predicates) => {
           try {
             if (typeof r.model !== 'string' || !r.model) continue;
             const exp = Date.parse(r.cooldown_until);
-            if (Number.isFinite(exp) && exp > now) fileCooled.add(r.model);
+            if (Number.isFinite(exp) && exp > now) { fileCooled.add(r.model); fileCooled.add(bareId(r.model)); }
           } catch { /* skip row */ }
         }
       }
@@ -2753,7 +2756,7 @@ export const resolveNextFreeLink = (pool, failedId, predicates) => {
       const id = typeof entry === 'string' ? entry
         : (isObj ? (entry.id ?? entry.model ?? entry.name ?? null) : null);
       if (typeof id !== 'string' || id.trim() === '') continue;
-      if (id === failedId) continue;
+      if (id === failedId || bareId(id) === failedBare) continue;
       let denied;
       try { denied = isDenied(id); } catch { continue; }
       if (denied) continue;
@@ -2771,9 +2774,9 @@ export const resolveNextFreeLink = (pool, failedId, predicates) => {
       try { safe = isSafe(id); } catch { continue; }
       if (!safe) continue;
       let cooling;
-      try { cooling = isCoolingDown(id); } catch { continue; }
+      try { cooling = isCoolingDown(id) || isCoolingDown(bareId(id)); } catch { continue; }
       if (cooling) continue;
-      if (fileCooled.has(id)) continue;
+      if (fileCooled.has(id) || fileCooled.has(bareId(id))) continue;
       // Per-source cap check (check-before-dispatch, fail-open on unobservable).
       if (typeof isOverCap === 'function') {
         let capped = false;
@@ -3012,7 +3015,7 @@ export const skepticPrefix = () => {
 
 // R7: critic width 2 parallel fresh context — opt-in flag only.
 // Returns two fresh-context critic slots (critic-1 / critic-2). The orchestrator
-// critic gate (orchestrator.md:194-199) is preserved untouched and is not
+// critic gate (the "Critic gate" section of orchestrator.md) is preserved untouched and is not
 // referenced here. Pass-through when disabled: returns null.
 export const criticWidth2 = (candidates = []) => {
   if (!isDeterminedEnabled()) return null;

@@ -9,13 +9,7 @@ import { pathToFileURL } from 'node:url';
 const pluginURL = pathToFileURL(path.resolve(import.meta.dirname, '../../.opencode/plugins/sdlc-lean.js')).href;
 const p = await import(pluginURL);
 
-const POOL = [
-  'console-openrouter/nvidia/nemotron-3.5-super-vl:free',
-  'console-openrouter2/nvidia/nemotron-3.5-super-vl:free',
-  'opencode-go/crouton-alpha-free',
-  'opencode-go/beam-free',
-  'opencode-go/iceman-contributor-free',
-];
+const POOL = ['opencode-go/hy4-flash-free'];
 
 test('dynamic fallback exports exist and FALLBACK is null', () => {
   assert.equal(p.FALLBACK, null);
@@ -123,4 +117,27 @@ test('account prefix gpt-oss does not deny bare beam-free', () => {
   const hypothetical = 'gpt-oss-foo/beam-free';
   assert.equal(p.isDeniedModel(hypothetical), false, hypothetical);
   assert.equal(p.isSafeModel('opencode-go/beam-free'), true);
+});
+
+test('single-link pin: 429 on the pinned variant returns null (no self-hop)', () => {
+  assert.deepEqual([...p.POOL], ['opencode-go/hy4-flash-free']);
+  assert.equal(p.resolveNextFreeLink(p.POOL, 'opencode-go/hy4-flash-free'), null);
+  assert.equal(p.resolveNextFreeLink(p.POOL, 'opencode-go/hy4-flash-free#high'), null);
+  const hop = p.onWorkerQuotaError(p.POOL, 'opencode-go/hy4-flash-free#high', { err: { status: 429 } });
+  assert.equal(hop.nextLink, null);
+  assert.equal(hop.escalated, true);
+});
+
+test('variant-aware cooling: bare-id cooldown skips the #variant entry', () => {
+  const calls = [];
+  const next = p.resolveNextFreeLink(
+    ['opencode-go/foo-free#high', 'opencode-go/bar-free'],
+    'opencode-go/failed-free',
+    {
+      isSafe: () => true,
+      isCoolingDown: (id) => { calls.push(id); return id === 'opencode-go/foo-free'; },
+    },
+  );
+  assert.equal(next, 'opencode-go/bar-free');
+  assert.ok(calls.includes('opencode-go/foo-free'), 'bare-id cooling must be consulted');
 });

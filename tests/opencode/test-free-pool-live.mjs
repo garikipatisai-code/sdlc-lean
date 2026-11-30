@@ -1,8 +1,7 @@
-// Live end-to-end routing proof — NEW test file only, zero prod edits.
+// Live discovery check (legacy; not dispatch routing) — NEW test file only, zero prod edits.
 // Spec: capability admission (price==0 + tools + text-output + not-expired;
 // secrets-never-free) + round-robin + 429/cooldown skip + null→escalate.
-// This file proves ROUTING on live data, not worker dispatch (dispatch path
-// cannot pass model: from this runtime — out of scope, not attempted).
+// This file exercises the legacy discovery/round-robin helper on live data, not dispatch routing.
 //
 // Live endpoints (GET only, 15s timeout each, no auth, zero spend, no
 // inference/completion calls EVER — catalog GETs only):
@@ -309,7 +308,7 @@ test('every admitted entry re-passes isFreeCapable; secrets-never-free', async (
   assert.equal(p.isFreeCapable(secret), false, 'secrets never free');
 });
 
-test('first nextFreeLink pick has id+account; round-robin advances', async (t) => {
+test('Live discovery check (legacy; not dispatch routing)', async (t) => {
   if (!LIVE.attempted) await loadLive(t);
   if (!LIVE.ok) return t.skip('live catalog unreachable');
   const state = { index: 0, cooldown: [], now: Date.now() };

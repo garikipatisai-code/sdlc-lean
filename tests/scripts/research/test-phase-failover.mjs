@@ -164,3 +164,21 @@ test('paid-gated-by-approval pinned (phase): dynamic fallback only for explicit 
   const next = phase.resolveNextFreeQuotaLink(['openai/gpt-oss-120b', POOL[3]], 'missing');
   assert.equal(next, POOL[3]);
 });
+
+test('variant-aware cooling: bare-id cooldown skips the #variant entry', () => {
+  const calls = [];
+  const next = phase.resolveNextFreeLink(
+    ['opencode-go/foo-free#high', 'opencode-go/bar-free'],
+    'opencode-go/failed-free',
+    {
+      isSafe: () => true,
+      isCoolingDown: (id) => { calls.push(id); return id === 'opencode-go/foo-free'; },
+    },
+  );
+  assert.equal(next, 'opencode-go/bar-free');
+  assert.ok(calls.includes('opencode-go/foo-free'), 'bare-id cooling must be consulted');
+});
+
+test('single-link pin: variant self-hop returns null', () => {
+  assert.equal(phase.resolveNextFreeLink(phase.QUOTA_POOL, 'opencode-go/hy4-flash-free#high'), null);
+});

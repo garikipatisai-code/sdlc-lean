@@ -13,17 +13,12 @@ import { pathToFileURL } from 'node:url';
 const trackerURL = pathToFileURL(path.resolve(import.meta.dirname, '../../.opencode/plugins/sdlc-lean.js')).href;
 const tracker = await import(trackerURL);
 
-const EXPECTED_POOL = [
-  'console-openrouter/nvidia/nemotron-3.5-super-vl:free',
-  'console-openrouter2/nvidia/nemotron-3.5-super-vl:free',
-  'opencode-go/crouton-alpha-free',
-  'opencode-go/beam-free',
-  'opencode-go/iceman-contributor-free',
-];
+const EXPECTED_POOL = ['opencode-go/hy4-flash-free'];
 
-test('pool is exactly the five frozen free models', () => {
+test('pool is exactly the single pinned free model', () => {
   assert.deepEqual([...tracker.POOL], EXPECTED_POOL);
   assert.equal(Object.isFrozen(tracker.POOL), true);
+  assert.equal(tracker.QUOTA_VOCAB_PIN, '2');
 });
 
 test('fallback is dynamic (no hardcoded muse literal): null default, resolver round-trip, denylist/bare/paid rejected', () => {

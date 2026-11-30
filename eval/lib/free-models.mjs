@@ -7,21 +7,15 @@
 // allowlist (exact id or prefix on the part after 'opencode-go/'), cost data is
 // present and all-zero, it is not denylisted, it is not secret-like, and (when
 // required) it advertises tool-call capability. Anything empty/corrupt/throwing
-// falls back to a copy of the default trio. Models not on the allowlist are
+// falls back to a copy of FALLBACK_TRIO. Models not on the allowlist are
 // denied (deny-rest-by-default).
-// CROSS-PIN (P0 Task3, QUOTA_VOCAB_PIN@1): FALLBACK_TRIO == POOL tail in
-// .opencode/plugins/sdlc-lean.js (opencode-go 3-tail; crouton-alpha-free,
-// beam-free, iceman-contributor-free) and QUOTA_POOL in
-// scripts/research/phase.mjs. No shared import (zero-dep/V1+V2 compat).
-export const QUOTA_VOCAB_PIN = '1';
-export const FALLBACK_TRIO = Object.freeze([
-  'opencode-go/crouton-alpha-free',
-  // beam-free is an example pin only — re-discover via cost 0/0; it has
-  // vanished from the live catalog before (churn), so never hardcode it
-  // outside this corrupt/empty fallback copy.
-  'opencode-go/beam-free',
-  'opencode-go/iceman-contributor-free',
-]);
+// CROSS-PIN (MUSCLE pin, QUOTA_VOCAB_PIN@2): FALLBACK_TRIO == POOL ==
+// QUOTA_POOL == the single MUSCLE link 'opencode-go/hy4-flash-free'. No
+// 3-tail, no round-robin. No shared import (zero-dep/V1+V2 compat). A
+// 429/provider-error on the link → resolveNextFreeLink returns null → stop +
+// escalate; never substitute another free model, never auto-paid.
+export const QUOTA_VOCAB_PIN = '2';
+export const FALLBACK_TRIO = Object.freeze(['opencode-go/hy4-flash-free']);
 
 const SECRET_RE = /secret|key|token/i;
 
@@ -33,9 +27,10 @@ const SECRET_RE = /secret|key|token/i;
 // A prefix stem matches ONLY with a -free/:free suffix (beam-free OK,
 // bare stem / beam-evil denied — impl isAllowlisted, lines 94-106). Code is
 // canonical (QUOTA_VOCAB_PIN style): .opencode/agents/orchestrator.md:125-136
-// and docs/AUTONOMY.md:54-61 reference this code; no duplicated allowlist in
-// docs (drift risk). Cost 0/0 + tool_call guards still apply to every
-// allowlisted model.
+// and docs/AUTONOMY.md:54-61 reference this code. The dispatch allowlist is
+// the single POOL pin; this resolver allowlist is eval/observability only.
+// Dispatch never consumes resolveFreeModels. Cost 0/0 + tool_call guards still
+// apply to every allowlisted model.
 // Anything not on this list is denied (deny-rest-by-default -> fallback trio).
 const ALLOW_EXACT = new Set([
   'super-vl:free',

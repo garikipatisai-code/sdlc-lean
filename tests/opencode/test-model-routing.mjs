@@ -66,20 +66,22 @@ test('BRAIN rows dispatch on orchestrator session model, not free pool', () => {
 });
 
 test('MUSCLE tier declared free-first with cap fallback', () => {
-  assert.match(doc, /\*\*MUSCLE\*\* — free-first order/);
+  assert.match(doc, /\*\*MUSCLE\*\* — single pinned free link/);
   assert.match(doc, /All free exhausted → orchestrator's own model/);
   assert.match(doc, /cap \+ ask-to-extend/);
 });
 
-test('MUSCLE rows follow super-vl x2 → Go cost-0 → BRAIN fallback order', () => {
+test('MUSCLE rows pin opencode-go/hy4-flash-free#high with BRAIN fallback only', () => {
   const section = doc.slice(doc.indexOf('## Model routing table'));
   const muscleRows = section.split('\n').filter((l) => /\|\s*MUSCLE\s*\|/.test(l));
   assert.ok(muscleRows.length >= MUSCLE_ROLES.length, 'MUSCLE rows present');
+  const banned = ['super-vl', 'inkling', 'north-mini-code', 'particle', 'flint', 'beam-free', 'iceman', 'longcat', 'crouton'];
   for (const row of muscleRows) {
-    const i1 = row.indexOf('super-vl:free');
-    const i2 = row.indexOf('opencode-go free models');
-    const i3 = row.indexOf("BRAIN (orchestrator's own model)");
-    assert.ok(i1 >= 0 && i2 > i1 && i3 > i2, `free-first order wrong: ${row}`);
+    assert.match(row, /opencode-go\/hy4-flash-free#high/, `MUSCLE row must pin the single free link: ${row}`);
+    assert.match(row, /BRAIN \(orchestrator's own model\)/, `MUSCLE row must fall back to BRAIN only: ${row}`);
+    for (const bad of banned) {
+      assert.ok(!row.toLowerCase().includes(bad.toLowerCase()), `MUSCLE row must not mention "${bad}": ${row}`);
+    }
   }
 });
 

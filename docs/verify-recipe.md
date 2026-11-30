@@ -4,38 +4,33 @@ Write-once-reuse verification for this project. Every completion claim in this
 repo must cite fresh output of these commands (see `verification-before-completion`).
 
 ```sh
-npm run verify        # skill lint + node --test (counts as of 2026-11-07: 40 skills / 9 commands / 568 tests)
+npm run verify        # skill lint + node --test (see run output for the current count)
 npm run eval          # dry eval plan, 44 probes (23 core + 21 routing), zero spend — must list all probes
 node scripts/spec-check.mjs verify --require-active   # active spec gate: no drift, no malformed marker # bare close skips drift (skipDrift escape hatch); approve/verify/keep full drift enforcement
 ```
 
 Routing verify (free-only, no paid — live smoke is opt-in, never required for completion claims):
 
-Dynamic pool (re-discovered at dispatch; no frozen IDs):
-`console-openrouter/nvidia/nemotron-3.5-super-vl:free` (round-robin across
-`console-openrouter` + `console-openrouter2`), then `opencode-go` models
-discovered as cost `0/0` via models API (denylist excluded; trio
-`crouton-alpha-free`/`beam-free`/`iceman-contributor-free` are examples only).
-Fallback: orchestrator's own session model (cap + ask-to-extend; blocked models: reject
-`opencode-go/muse-spark-1.3` and paid `openai/gpt-oss-120b`). Trigger
-`429`/`provider-error` only. Admission `settled+outstanding+next<=cap`; at cap:
+Single pinned link: `opencode-go/hy4-flash-free#high` (cost 0/0; variants none|high).
+`POOL == QUOTA_POOL == FALLBACK_TRIO` (`QUOTA_VOCAB_PIN@2`); no round-robin, no dispatch-time discovery, no dynamic free-first selection.
+Fallback: orchestrator session model (BRAIN; admission + explicit spend approval + ask-to-extend; secrets never free; no approval → stop + escalate). No other free model is a fallback.
+Trigger `429`/`provider-error` only (billing codes never trigger):
+`resolveNextFreeLink` null → stop + escalate with cooldown entry. Admission `settled+outstanding+next<=cap`; at cap:
 block + ask user for extension + escalate (never auto-extend/spend). Cooldown
 JSONL: `{"type":"cooldown","model":"<pool-id>","account":"<account>","cooldown_until":"YYYY-MM-DDTHH:mm:ss.sssZ","circuit":"OPEN"}`
 (`CLOSED`/`OPEN`/`HALF-OPEN`). Cheap probe only: `GET /api/v1/models` then
 tiny completion `max_tokens:1` (never paid). Per-dispatch ledger row
 (model + account); delegation narrow-only; secrets NEVER to free. Resolver:
-`eval/lib/free-models.mjs`.
+`eval/lib/free-models.mjs` is eval/observability only; dispatch uses `POOL` only.
 ```sh
-npm run eval          # exit 0; confirm 44 probes listed, routing group = 21 (super-vl pins)
-# super-vl smoke, both accounts, $0:
-opencode run --archived --model console-openrouter/nvidia/nemotron-3.5-super-vl:free "ping: reply ok"
-opencode run --archived --model console-openrouter2/nvidia/nemotron-3.5-super-vl:free "ping: reply ok"
+npm run eval          # exit 0; confirm 44 probes listed, routing group = 21 (hy4 pin)
+opencode run --archived --model opencode-go/hy4-flash-free "ping: reply ok"
 ```
 
 Catalog re-probe procedure (documented, not automated — never auto-switch pins):
 
 ```sh
-curl -s -H "Authorization: Bearer $OPENROUTER_API_KEY" https://openrouter.ai/api/v1/models | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{for(const m of JSON.parse(d).data){if(/north-mini-code|flint-v1\.0|dots-3-note|nemotron-3-ultra|nemotron-3.5-super-vl|gpt-oss-120b|laguna|inkling|lfm-2\.5|content-safety/i.test(m.id))console.log(m.id,'|',m.expiration_date??'no-expiry');}})"
+curl -s -H "Authorization: Bearer $OPENROUTER_API_KEY" https://openrouter.ai/api/v1/models | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{for(const m of JSON.parse(d).data){if(/north-mini-code|flint-v1\.0|dots-3-note|nemotron-3-ultra|nemotron-3.5-super-vl|gpt-oss-120b|laguna|inkling|lfm-2\.5|content-safety|hy4-flash-free/i.test(m.id))console.log(m.id,'|',m.expiration_date??'no-expiry');}})"
 ```
 
 1. Compare each pinned/denylisted ID's `expiration_date` against the

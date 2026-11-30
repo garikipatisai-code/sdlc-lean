@@ -167,6 +167,7 @@ test('assertNoSecrets blocks secrets to free-model record', () => {
 });
 
 test('plugin and phase quota vocab mirrors stay in sync (dynamic fallback, no muse literal)', () => {
+  assert.equal(phase.QUOTA_VOCAB_PIN, '2');
   assert.deepEqual([...quota.POOL], [...phase.QUOTA_POOL]);
   assert.equal(quota.FALLBACK, phase.QUOTA_FALLBACK);
   assert.equal(phase.QUOTA_FALLBACK, null);

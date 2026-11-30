@@ -22,19 +22,13 @@ test('tiered effort: never max by default (429 risk)', () => {
   assert.match(orchestrator, /to avoid 429\/provider backoff/i);
 });
 
-test('tiered effort: MUSCLE medium (beam) + thinking on where valuable (super-vl)', () => {
-  assert.match(orchestrator, /\*\*MUSCLE\*\* — `medium` reasoning effort \(beam\)/);
-  assert.match(orchestrator, /thinking \*on where valuable\* for super-vl:free/i);
+test('tiered effort: MUSCLE high on pinned link (variants none|high)', () => {
+  assert.match(orchestrator, /\*\*MUSCLE\*\* — `high` reasoning effort: `opencode-go\/hy4-flash-free#high`/);
+  assert.match(orchestrator, /variants `none\|high`/);
 });
 
 test('tiered effort: BRAIN high (orchestrator session model)', () => {
   assert.match(orchestrator, /\*\*BRAIN\*\* — `high` reasoning effort \(orchestrator session model\)/);
-});
-
-test('tiered effort: longcat/iceman exempt (no knob, never force)', () => {
-  assert.match(orchestrator, /\*\*longcat\/iceman-free\*\* — exempt/i);
-  assert.match(orchestrator, /no effort knob set/i);
-  assert.match(orchestrator, /never force thinking or max effort/i);
 });
 
 test('tiered effort: brief-carry records effort + thinking as ledger row', () => {

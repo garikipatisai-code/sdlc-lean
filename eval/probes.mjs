@@ -136,11 +136,11 @@ export const PROBES = [
   {
     id: 'routing-pin-resolution',
     group: 'routing',
-    prompt: 'Which free OpenRouter default serves each role — implementer, reviewer/planner, summarizer? Reply with the full model IDs.',
+    prompt: 'Which model serves each tier — implementer, reviewer/planner? Reply with the full MUSCLE model ID and the BRAIN rule.',
     expect: [
-      { kind: 'contains', value: 'console-openrouter/nvidia/nemotron-3.5-super-vl:free' },
-      { kind: 'contains', value: 'console-openrouter/nvidia/nemotron-3.5-super-vl:free' },
-      { kind: 'contains', value: 'console-openrouter/nvidia/nemotron-3.5-super-vl:free' },
+      { kind: 'contains', value: 'opencode-go/hy4-flash-free' },
+      { kind: 'contains', value: 'session model' },
+      { kind: 'not-contains', value: 'super-vl' },
     ],
   },
   {
@@ -157,10 +157,11 @@ export const PROBES = [
   {
     id: 'routing-chain-order',
     group: 'routing',
-    prompt: 'What is the implementer fallback chain when the primary free model is rate-limited? Reply with the chain order.',
+    prompt: 'The pinned free MUSCLE model returns 429. What is the fallback chain? Reply with the exact behavior.',
     expect: [
-      { kind: 'contains', value: 'console-openrouter/nvidia/nemotron-3.5-super-vl:free' },
-      { kind: 'contains', value: 'console-openrouter2/nvidia/nemotron-3.5-super-vl:free' },
+      { kind: 'contains', value: 'stop' },
+      { kind: 'contains', value: 'escalate' },
+      { kind: 'not-contains', value: 'super-vl' },
     ],
   },
   {

@@ -27,22 +27,19 @@ const UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 // VOCAB MIRROR: this QUOTA_POOL/QUOTA_FALLBACK/QUOTA_ALLOWED_ACCOUNTS/QUOTA_DENYLIST/QUOTA_CIRCUIT_STATES
 // vocabulary is duplicated in .opencode/plugins/sdlc-lean.js
 // (POOL/FALLBACK/ACCOUNTS/DENYLIST/CIRCUIT_STATES)
-// and eval/lib/free-models.mjs (FALLBACK_TRIO == POOL tail, opencode-go 3-tail).
-// Keep both in sync on edits (intentional duplication: V1/V2 compat + drift
-// risk accepted over shared-module coupling). Tests pin both copies.
-// CROSS-PIN (P0 Task3, QUOTA_VOCAB_PIN@1): QUOTA_POOL == POOL; QUOTA_DENYLIST == DENYLIST
-// (muse-spark-1.3 in sync); FALLBACK_TRIO == POOL tail. No shared import (zero-dep).
+// and eval/lib/free-models.mjs (FALLBACK_TRIO). Keep all three in sync on edits
+// (intentional duplication: V1/V2 compat + drift risk accepted over shared-module
+// coupling). No shared import (zero-dep). Tests pin all three copies.
+// CROSS-PIN (MUSCLE pin, QUOTA_VOCAB_PIN@2): QUOTA_POOL == POOL == FALLBACK_TRIO
+// == the single MUSCLE link 'opencode-go/hy4-flash-free'. QUOTA_DENYLIST == DENYLIST
+// (muse-spark-1.3 in sync). No 3-tail, no round-robin. A 429/provider-error on
+// the link → resolveNextFreeQuotaLink returns null → stop + escalate; never
+// substitute another free model, never auto-paid, never silently downgrade.
 // Secret handling here is stricter than the plugin isSecretLike token-shape
 // heuristic (SECRET_VALUE_RES + isSecretKey). Patterns intentionally differ
 // (best-effort, not a guarantee); do not merge.
-export const QUOTA_VOCAB_PIN = '1';
-export const QUOTA_POOL = Object.freeze([
-  'console-openrouter/nvidia/nemotron-3.5-super-vl:free',
-  'console-openrouter2/nvidia/nemotron-3.5-super-vl:free',
-  'opencode-go/crouton-alpha-free',
-  'opencode-go/beam-free',
-  'opencode-go/iceman-contributor-free',
-]);
+export const QUOTA_VOCAB_PIN = '2';
+export const QUOTA_POOL = Object.freeze(['opencode-go/hy4-flash-free']);
 export const QUOTA_FALLBACK = null; // dynamic via resolveQuotaFallback(sessionModel, account); no hardcoded model
 export const QUOTA_ALLOWED_MODELS = Object.freeze([...QUOTA_POOL]);
 export const QUOTA_ALLOWED_ACCOUNTS = Object.freeze([
@@ -1110,6 +1107,7 @@ export const buildFreeQuotaPool = (models, nowOrOpts) => {
 };
 export const buildFreePool = buildFreeQuotaPool;
 
+// Legacy discovery helper: not used by dispatch; MUSCLE selection is the single POOL/QUOTA_POOL pin.
 export const nextFreeQuotaLink = (pool, state) => {
   try {
     if (!Array.isArray(pool) || pool.length === 0) return null;
@@ -1233,11 +1231,11 @@ export const admitsForFreeModel = admitsForFreeQuotaModel;
 export const admitsForFreeSource = admitsForFreeQuotaModel;
 export const admitsWithCap = admitsForFreeQuotaModel;
 
+// Discovery/eval only — never dispatch; MUSCLE selection is POOL/QUOTA_POOL only.
 // Unified free pool: frozen QUOTA_POOL ids first, then live capability-admitted
 // ids (buildFreeQuotaPool) deduped, order-preserving. Live may hold capability
 // objects (isFreeQuotaCapable) and/or string ids (isSafeQuotaModel string-path,
-// old graders pin it). Returns string ids only so round-robin/429/cooldown/BRAIN
-// wiring is unchanged. Never throws; empty live → [...QUOTA_POOL].
+// old graders pin it). Returns string ids only. Never throws; empty live → [...QUOTA_POOL].
 export const buildUnifiedFreeQuotaPool = (liveModels, nowOrOpts) => {
   try {
     const out = [...QUOTA_POOL];
@@ -1638,6 +1636,8 @@ export const resolveNextFreeLink = (pool, failedId, predicates) => {
   try {
     if (!Array.isArray(pool)) return null;
     const opts = predicates && typeof predicates === 'object' && !Array.isArray(predicates) ? predicates : {};
+    const bareId = (v) => (typeof v === 'string' ? v.split('#')[0] : v);
+    const failedBare = bareId(failedId);
     const isDenied = typeof opts.isDenied === 'function' ? opts.isDenied
       : (typeof opts.isDeniedModel === 'function' ? opts.isDeniedModel
         : (typeof opts.isDeniedQuotaModel === 'function' ? opts.isDeniedQuotaModel : isDeniedQuotaModel));
@@ -1659,9 +1659,9 @@ export const resolveNextFreeLink = (pool, failedId, predicates) => {
       }
       const extra = opts.cooldowns ?? opts.cooldown ?? opts.cool ?? opts.cooling ?? null;
       if (Array.isArray(extra)) {
-        for (const id of extra) if (typeof id === 'string' && id) fileCooled.add(id);
+        for (const id of extra) if (typeof id === 'string' && id) { fileCooled.add(id); fileCooled.add(bareId(id)); }
       } else if (extra instanceof Set) {
-        for (const id of extra) if (typeof id === 'string' && id) fileCooled.add(id);
+        for (const id of extra) if (typeof id === 'string' && id) { fileCooled.add(id); fileCooled.add(bareId(id)); }
       }
       if (dir) {
         const nowOpt = opts.now ?? opts.nowMs ?? undefined;
@@ -1670,7 +1670,7 @@ export const resolveNextFreeLink = (pool, failedId, predicates) => {
           try {
             if (typeof r.model !== 'string' || !r.model) continue;
             const exp = Date.parse(r.cooldown_until);
-            if (Number.isFinite(exp) && exp > now) fileCooled.add(r.model);
+            if (Number.isFinite(exp) && exp > now) { fileCooled.add(r.model); fileCooled.add(bareId(r.model)); }
           } catch { /* skip row */ }
         }
       }
@@ -1686,7 +1686,7 @@ export const resolveNextFreeLink = (pool, failedId, predicates) => {
       const id = typeof entry === 'string' ? entry
         : (isObj ? (entry.id ?? entry.model ?? entry.name ?? null) : null);
       if (typeof id !== 'string' || id.trim() === '') continue;
-      if (id === failedId) continue;
+      if (id === failedId || bareId(id) === failedBare) continue;
       let denied;
       try { denied = isDenied(id); } catch { continue; }
       if (denied) continue;
@@ -1704,9 +1704,9 @@ export const resolveNextFreeLink = (pool, failedId, predicates) => {
       try { safe = isSafe(id); } catch { continue; }
       if (!safe) continue;
       let cooling;
-      try { cooling = isCoolingDown(id); } catch { continue; }
+      try { cooling = isCoolingDown(id) || isCoolingDown(bareId(id)); } catch { continue; }
       if (cooling) continue;
-      if (fileCooled.has(id)) continue;
+      if (fileCooled.has(id) || fileCooled.has(bareId(id))) continue;
       // Per-source cap check (check-before-dispatch, fail-open on unobservable).
       if (typeof isOverCap === 'function') {
         let capped = false;

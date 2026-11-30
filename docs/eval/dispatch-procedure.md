@@ -1,15 +1,15 @@
 # Free-model dispatch procedure
 
-Defines how dispatch selects free `opencode-go/*` models for quota-safe work.
+This resolver is eval/observability only. Dispatch selects the fixed `POOL`
+pin (`opencode-go/hy4-flash-free`), never a discovered set.
 The resolver is pure (stdlib-only, no network); callers supply the model list.
 
 ## API (resolver)
 
 Source: `eval/lib/free-models.mjs`
 
-- `FALLBACK_TRIO` — frozen default trio (in order):  
-  `opencode-go/crouton-alpha-free`, `opencode-go/beam-free`,
-  `opencode-go/iceman-contributor-free`.
+- `FALLBACK_TRIO` — single frozen default link:  
+  `opencode-go/hy4-flash-free`.
 - `resolveFreeModels(models, opts?) -> string[]` — filters a model list and
   returns a **new** array of qualifying ids. `opts`: `denylist` (ids to
   exclude), `toolCallRequired` (default `true`), `fallback` (custom fallback
@@ -39,6 +39,7 @@ Source: `eval/lib/free-models.mjs`
 ## Guards (must hold for every resolved model)
 
 - **Prefix**: id is a string starting with `opencode-go/`.
+- **Allowlist**: only IDs admitted by ALLOW_EXACT / prefix stems (with a -free/:free suffix); deny-rest-by-default.
 - **Both costs zero**: cost data is present and **every** supplied cost
   dimension is `0`. Supported shapes include `cost: 0`,
   `cost: { input, output }` / `{ inputCost, outputCost }` (both required;
@@ -51,24 +52,25 @@ Source: `eval/lib/free-models.mjs`
 - **tool_call required** (default): model advertises tool-call capability
   (boolean flags/capability names/tools variants normalized). Set
   `toolCallRequired: false` only when tool use is not required.
-- **Cheap probe only**: dispatch uses the resolved free set for low-cost/free
-  probing; never route paid/secret-bearing traffic through this path.
+- **Cheap probe only**: the eval harness/probes use the resolved set; dispatch
+  uses `POOL` only for low-cost/free probing; never route paid/secret-bearing
+  traffic through this path.
 - **Cap + ask-to-extend**: dispatch is bounded (count/time/budget caps).
   When a cap is reached, stop and ask to extend rather than widening scope or
   escalating to paid/secret models silently.
 
 ## Mirror sync + back-compat
 
-The frozen fallback trio ids are mirrored/referenced across quota-routing
+The frozen fallback is a single id, mirrored/referenced across quota-routing
 surfaces (e.g. the phase/plugin quota pool vocabulary such as `QUOTA_POOL` and
 related circuit/fallback constants). **Mirror sync note:** when the default
-trio or quota vocabulary changes, update the resolver constant and every
-mirror in lockstep (intentional duplication; tests pin both copies) — never
-change one side alone.
+link or quota vocabulary changes, update the resolver constant and every
+mirror in lockstep — the three vocabularies (`POOL`, `QUOTA_POOL`,
+`FALLBACK_TRIO`) must change in lockstep (intentional duplication; tests pin
+each copy) — never change one side alone.
 
-**Back-compat:** older ledgers, plan/progress records, and evidence bundles
-may reference the **frozen** ids by value. Those ids remain accepted and
-resolvable; existing references are not rewritten. The resolver continues to
-treat the frozen trio as the canonical fallback, so historical ledgers stay
-valid. Any future id change must preserve back-compat for already-recorded
-frozen ids or ship an explicit migration.
+**Back-compat:** old ids may remain in historical ledgers, plan/progress
+records, and evidence bundles, but are not dispatch-selectable — dispatch uses
+the single frozen `POOL` pin only; existing references are not rewritten. The
+eval resolver still ignores non-`opencode-go/` prefixes, so old
+`console-openrouter` ids are not resolved by it. No migration is needed.

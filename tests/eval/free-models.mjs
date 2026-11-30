@@ -1,18 +1,16 @@
 // Free-model resolver tests (Task 2, additive, no network).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveFreeModels, getFreeModelsCached, FALLBACK_TRIO } from '../../eval/lib/free-models.mjs';
+import { resolveFreeModels, getFreeModelsCached, FALLBACK_TRIO, QUOTA_VOCAB_PIN } from '../../eval/lib/free-models.mjs';
 
 const TRIO = [...FALLBACK_TRIO];
 
 test('FALLBACK_TRIO is a frozen copy of the default trio', () => {
   assert.ok(Object.isFrozen(FALLBACK_TRIO));
-  assert.deepEqual([...FALLBACK_TRIO], [
-    'opencode-go/crouton-alpha-free',
-    'opencode-go/beam-free',
-    'opencode-go/iceman-contributor-free',
-  ]);
+  assert.deepEqual([...FALLBACK_TRIO], ['opencode-go/hy4-flash-free']);
 });
+
+test('QUOTA_VOCAB_PIN is 2 (single-link vocab)', () => assert.equal(QUOTA_VOCAB_PIN, '2'));
 
 // (a) all returned have cost 0 on both sides
 test('resolve: every returned model has zero cost on both sides', () => {

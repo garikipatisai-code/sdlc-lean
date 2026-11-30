@@ -27,46 +27,46 @@ install to fix drift — it reports the drift and the human runs the
 installer. The installer is additive-only: existing envelope/ledger files
 are left untouched (`already present, skipped`).
 
-## Two-provider OpenRouter routing (console-managed accounts — already live)
+## Optional console-managed accounts (BRAIN sessions)
 
-No local config needed (console-managed accounts); verify via `opencode models | grep console-openrouter`.
-Dynamic free pool below (re-discovered at dispatch) supersedes earlier
-super-vl-only wording. Orchestrator stays UNPINNED (inherits the session
-model). Per-dispatch override: explicit `model:` + `account:` from the pool,
+Console accounts are optional and only matter when the BRAIN session model runs
+there; no local config is needed. MUSCLE uses the opencode-go pin below, never
+a console account.
+Orchestrator stays UNPINNED (inherits the session
+model). MUSCLE workers pin `model: opencode-go/hy4-flash-free#high` in their own frontmatter; the orchestrator does not override it,
 ledger-tracked per dispatch.
-Paid link: REMOVED — free-only scope. Explicit removal, no silent drop.
+Paid link: MUSCLE never uses one; a paid BRAIN session model is allowed only with explicit spend approval + ask-to-extend.
 
-ZDR: verified on all Nemotron models (super-vl primary on both accounts).
+ZDR: not asserted for the MUSCLE free link — secrets never free; non-secret, non-customer data only.
 
 Prior north-mini-code / gemma pins are retired (historical only); do not route.
-Human verify-both-IDs steps (already live — confirmation, not setup):
+Optional: human verify-both-IDs steps — these verify a console-managed BRAIN
+account, not MUSCLE (confirmation, not setup):
 
-1. Verify both IDs selectable: `opencode models | grep console-openrouter` shows `console-openrouter` and `console-openrouter2`.
-2. Confirm in the model picker and run a trivial prompt on each (confirm in your OpenCode version).
+1. Optional: Verify both IDs selectable: `opencode models | grep console-openrouter` shows `console-openrouter` and `console-openrouter2`.
+2. Optional: Confirm in the model picker and run a trivial prompt on each (confirm in your OpenCode version).
 
-## Quota-aware routing (dynamic free-first pool)
+## Quota-aware routing (pinned free MUSCLE link)
 
-Dynamic pool (re-discovered at dispatch; no frozen IDs):
-- P: `console-openrouter/nvidia/nemotron-3.5-super-vl:free` (OR1) <-> `console-openrouter2/nvidia/nemotron-3.5-super-vl:free` (OR2) <-> `console-openrouter/thinkingmachines/inkling-2-small:free` (OR1) <-> `console-openrouter2/thinkingmachines/inkling-2-small:free` (OR2) (round-robin, ledger-tracked; `429` → same model other account first; inkling-2-small only with `xhigh` effort + thinking + agent harness (mini-swe-agent/stirrup), no harness → skip) → `console-openrouter/cohere/north-mini-code:free` (OR1) / `console-openrouter2/cohere/north-mini-code:free` (OR2) → re-discovered `opencode-go` / `opencode` free P models (cost `0/0`, allowlist-only).
-- S: `console-openrouter/particle-ai/particle-1:free` + `console-openrouter2/particle-ai/particle-1:free` → `console-openrouter/recursive/flint-v1.0:free` + `console-openrouter2/recursive/flint-v1.0:free` → re-discovered Go/OC free S models.
-- then orchestrator's own session model (BRAIN fallback; cap + ask-to-extend; secrets never free). Known-good examples only (not frozen): `opencode-go/crouton-alpha-free` / `beam-free` / `iceman-contributor-free`; always re-discover.
+Single link (frozen; re-probe only to confirm it still exists):
+- `opencode-go/hy4-flash-free#high` — cost `0/0`, variants `none|high`; the only capable free model on the opencode-go plan (human decision 2026-11-23).
+- then orchestrator's own session model (BRAIN fallback; cap + ask-to-extend; secrets never free). No other free model is a fallback.
 
-Selection is allowlist-only, deny-rest-by-default: only IDs explicitly listed in
-this pool/routing table are selectable; every other model is denied — allowlist =
-exact IDs + family-prefix stems (stems match only with a `-free`/`:free`
-suffix); No substring deny. `muse-spark*`, `laguna` (`poolside/laguna*`,
-expired), `lfm` (`liquid/lfm*`, not-for-coding), and content-safety no-tools
-models are not allowlisted. `thinkingmachines/inkling-2-small:free` is
-allowlisted (OR1/OR2) behind the `xhigh` + thinking + agent-harness gate
-(dispatch-gated: orchestrator must use harness else skip).
+Selection is a single allowlist, deny-rest-by-default: only
+`opencode-go/hy4-flash-free` is selectable; every other free model is denied —
+Allowlist admission is exact-ID/stem only; the paid gpt-oss family is denied by containment. `muse-spark*`, `laguna` (`poolside/laguna*`, expired), `lfm`
+(`liquid/lfm*`, not-for-coding), `thinkingmachines/inkling-2-small:free`
+(harness-only), and content-safety no-tools models are not allowlisted. BRAIN
+stays on the orchestrator session model.
 
-Fallback: orchestrator's session model (inherits session; contributor-grade required where paid) — allowlist-only selection; non-allowlisted families rejected (deny-rest-by-default; No substring deny; family-prefix stems require -free/:free suffix), plus paid `openai/gpt-oss-120b`. Never paid/out-of-pool contributor fallback (contributor-free eligible when 0/0, except non-allowlisted families).
-Orchestrator stays UNPINNED; every worker dispatch passes explicit
-`model:` + `account:` and records one ledger row per dispatch (model + account + effort + thinking).
+Fallback: the orchestrator session model only (inherits session; contributor-grade where paid) — explicit spend approval + ask-to-extend; the free pin is the only free route.
+Orchestrator stays UNPINNED; MUSCLE workers pin `model: opencode-go/hy4-flash-free#high` in their own frontmatter; every dispatch records one ledger row (model + account + effort + thinking).
 Delegation is narrow-only (allowed worker subagents only).
 
 Trigger: `429` / `provider-error` only (billing codes never trigger).
-Retry order: same model other account first (super-vl / inkling-2-small pair OR1<->OR2, north OR1/OR2), then next re-discovered Go/OC free model, then orchestrator model fallback (explicit spend approval + ask-to-extend).
+On `429` / provider-error there is no account hop and no next free model;
+`resolveNextFreeLink` returns null → stop + escalate with cooldown entry; paid
+fallback needs explicit approval.
 Circuit: `CLOSED` / `OPEN` / `HALF-OPEN`. Cooldown JSONL (strict schema): `{"type":"cooldown","model":"<pool-id>","account":"<account>","cooldown_until":"YYYY-MM-DDTHH:mm:ss.sssZ","circuit":"OPEN"}` (strict `YYYY-MM-DDTHH:mm:ss.sssZ`).
 Cheap probe only: `GET /api/v1/models`, then tiny completion `max_tokens:1`;
 never a paid probe. Exhaustion → stop + escalate.
@@ -76,23 +76,18 @@ an extension, escalate — never auto-extend and never auto-spend.
 Privacy: secrets NEVER to any free endpoint.
 
 Resolver: `eval/lib/free-models.mjs` (filter: `opencode-go/` prefix, cost `0/0`,
-denylist, secrets-never-free, tool_call required; 31/31 tests).
+denylist, secrets-never-free, tool_call required; default fallback = the single pinned link).
 
 ## Reasoning effort (per tier; per dispatch)
 
-- **MUSCLE** (free pool) — `medium` default; top-coding dense steps on the most
-  capable free models (super-VL) may raise to `high` effort + thinking where
-  valuable; never max-by-default (429/provider backoff risk).
-- **inkling-2-small** — `xhigh` effort + thinking, only inside an agent harness
-  (mini-swe-agent/stirrup); no harness → skip, never downgrade effort to force it.
+- **MUSCLE** — `high` on `opencode-go/hy4-flash-free#high` (variants `none|high`;
+  no medium).
 - **BRAIN** (orchestrator session model) — `high`.
-- **longcat/iceman-free** — exempt: no effort knob, never force thinking or max.
-- Hardship/rework → +1 effort, capped at `high` for MUSCLE (inkling-2-small's
-  required `xhigh` is the only exception).
+- Hardship/rework → +1 effort, capped at `high`.
 - Paid session fallback is kept: cap + ask-to-extend (fresh approval), never
   auto-paid; exhaustion → stop + escalate.
 
-## Full-ID mapping table (dynamic free-first; re-probe via catalog)
+## Full-ID mapping table (single pinned link; re-probe via catalog)
 Train route is routing policy, not a model rename: customer-code payloads
 use the no-train route only; non-sensitive payloads use the provider
 default. Expiry is per-catalog `expiration_date` — re-probe, never hardcode
@@ -100,14 +95,8 @@ default. Expiry is per-catalog `expiration_date` — re-probe, never hardcode
 
 | Role / use | Full model ID | Train route | Expiry note |
 |---|---|---|---|
-| Pool | `console-openrouter/nvidia/nemotron-3.5-super-vl:free` | provider default | ZDR verified; `expiration_date` via re-probe |
-| Pool | `console-openrouter2/nvidia/nemotron-3.5-super-vl:free` | provider default | ZDR verified; `expiration_date` via re-probe |
-| Pool (example) | `opencode-go/crouton-alpha-free` | provider default | example only; re-discover via cost `0/0`; `expiration_date` via re-probe |
-| Pool (example) | `opencode-go/beam-free` | provider default | example only; re-discover via cost `0/0`; `expiration_date` via re-probe |
-| Pool (example) | `opencode-go/iceman-contributor-free` | provider default | example only; re-discover via cost `0/0`; `expiration_date` via re-probe |
-| Fallback | orchestrator session model | provider default | contributor-grade required where paid; allowlist-only: non-listed = denied (deny-rest-by-default; No substring deny; family-prefix stems require -free/:free suffix), paid `openai/gpt-oss-120b` |
-| Pool (harness-gated) | `console-openrouter/thinkingmachines/inkling-2-small:free` (OR1) / `console-openrouter2/thinkingmachines/inkling-2-small:free` (OR2) | provider default | allowlisted; `xhigh` effort + thinking + agent harness (mini-swe-agent/stirrup) required — no harness → skip; `expiration_date` via re-probe |
-| Fallback (dynamic) | orchestrator session model | provider default | cap + ask-to-extend; secrets never free |
+| Pool (MUSCLE pin) | `opencode-go/hy4-flash-free` | non-ZDR (non-secret only) | pinned; variants `none|high`; cost `0/0`; re-probe existence only |
+| Fallback | orchestrator session model | provider default | contributor-grade required where paid; session-model identity (qualified ids resolve; paid only with approval); paid `openai/gpt-oss-120b` excluded |
 | Not allowlisted — denied by default | `poolside/laguna*` | never (excluded) | excluded by allowlist (expired) |
 | Not allowlisted — denied by default | `liquid/lfm-2.5*` | never (excluded) | excluded by allowlist (not-for-coding) |
 | Not allowlisted — denied by default | `nemotron-3.5-content-safety*` | never (excluded — safety) | excluded by allowlist |

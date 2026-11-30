@@ -7,6 +7,7 @@ All notable changes to this project are documented here. Format follows
 ## Unreleased
 
 ### Changed
+- MUSCLE pin (breaking): `explorer` / `implementer` / `test-writer` now pin the single free link `opencode-go/hy4-flash-free#high`; `POOL == QUOTA_POOL == FALLBACK_TRIO` (`QUOTA_VOCAB_PIN` 2), no round-robin or dispatch-time discovery, and `429`/provider-error stops + escalates instead of hopping. The 21 static `implementer-free-*` agents are removed (the base agents carry the pin). BRAIN is unchanged (orchestrator session model, UNPINNED). Variant-aware self-hop guard (`#high`) added to both resolvers.
 - Four-wave evidence-backed hardening: TTY-bound approval, evidence-bound close, least-privilege agents, and eval trust (Wave 1); TDD/fail-before-fix, evidence-based review, merge gate, and worktree baseline (Wave 2); 40-skill contracts, 9-command coverage, `url-fetched`/`command-exit`, 35 probes, and calibration (Wave 3); five pending domain rules resolved, `/release`, and domain/claim corrections (Wave 4).
 - Strict guards (breaking): the `#nosafety` in-band bypass is removed from the
   destructive, secret, and Colab guards. Those actions now always throw, the

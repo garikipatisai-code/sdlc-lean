@@ -232,62 +232,44 @@ test('Phase C T3 seam pin: tasks 1-2 intact plus hooks unwired', async () => {
   assert.ok(!v2.includes('checkAgentPathScope') && !v2.includes('checkReviewerBash'), 'V2 hook stays unwired');
 });
 
-test('T2 pins: unpinned model (dynamic routing, no static pins)', () => {
+test('T2 pins: MUSCLE pinned to single free link, BRAIN + orchestrator UNPINNED', () => {
   const BRAIN = ['researcher', 'planner', 'code-reviewer', 'security-reviewer'];
   const MUSCLE = ['explorer', 'implementer', 'test-writer'];
-  for (const agent of [...BRAIN, ...MUSCLE]) {
+  const PIN = 'opencode-go/hy4-flash-free#high';
+  // BRAIN roles stay UNPINNED: no model: and UNPINNED marker present.
+  for (const agent of BRAIN) {
     const { yaml } = frontmatter(`.opencode/agents/${agent}.md`);
     assert.equal(top(yaml, 'model'), null, `${agent}.md: model must be UNPINNED (no model:)`);
     assert.match(yaml, /UNPINNED/, `${agent}.md: UNPINNED marker must be present`);
   }
-  // BRAIN + orchestrator stay UNPINNED (no ^model:); MUSCLE execution pins live
-  // only in the allowlisted implementer-free-* files (21 survivors).
-  for (const agent of [...BRAIN, 'orchestrator']) {
+  // Orchestrator stays UNPINNED (no model:); UNPINNED remains in its guidance.
+  const orch = frontmatter('.opencode/agents/orchestrator.md');
+  assert.equal(top(orch.yaml, 'model'), null, 'orchestrator.md: model must be UNPINNED (no model:)');
+  assert.match(orch.text, /UNPINNED/, 'orchestrator.md: UNPINNED marker must be present');
+  // MUSCLE pins to the one free link; UNPINNED marker removed.
+  for (const agent of MUSCLE) {
     const { yaml } = frontmatter(`.opencode/agents/${agent}.md`);
-    assert.equal(top(yaml, 'model'), null, `${agent}.md: model must be UNPINNED (no model:)`);
+    assert.equal(top(yaml, 'model'), PIN, `${agent}.md: model must be pinned to ${PIN}`);
+    assert.doesNotMatch(yaml, /UNPINNED/, `${agent}.md: UNPINNED marker must be absent`);
   }
   const agentsDir = path.join(root, '.opencode', 'agents');
-  const SURVIVING_PINS = [
-    'implementer-free-go-beam.md',
-    'implementer-free-go-hy4-flash.md',
-    'implementer-free-go-iceman-contrib.md',
-    'implementer-free-go-longcat-2-5.md',
-    'implementer-free-oc-beam.md',
-    'implementer-free-oc-deepseek-v4-1-flash.md',
-    'implementer-free-oc-flint-40b.md',
-    'implementer-free-oc-glm-5-3-flash.md',
-    'implementer-free-oc-iceman.md',
-    'implementer-free-oc-longcat-2-5.md',
-    'implementer-free-oc-mimo-v2-6-flash.md',
-    'implementer-free-oc-minimax-m3-1-flash.md',
-    'implementer-free-oc-nemotron-super-vl.md',
-    'implementer-free-or-flint-v1-a.md',
-    'implementer-free-or-flint-v1-b.md',
-    'implementer-free-or-north-mini-code-a.md',
-    'implementer-free-or-north-mini-code-b.md',
-    'implementer-free-or-particle-a.md',
-    'implementer-free-or-particle-b.md',
-    'implementer-free-or-super-vl-a.md',
-    'implementer-free-or-super-vl-b.md',
-  ];
+  // No static implementer-free-* pins remain; MUSCLE pins live only in the
+  // three base agent frontmatter lines (explorer/implementer/test-writer).
+  const SURVIVING_PINS = [];
   const frees = fs
     .readdirSync(agentsDir)
     .filter((f) => f.startsWith('implementer-free-') && f.endsWith('.md'))
     .sort();
-  assert.deepEqual(frees, [...SURVIVING_PINS].sort(), 'implementer-free-* must equal exactly the 21 surviving pins');
-  for (const f of frees) {
-    const { yaml } = frontmatter(`.opencode/agents/${f}`);
-    assert.match(yaml, /^model:\s*\S+/m, `${f}: allowlisted pin must set model:`);
-  }
-  // grep -rn "^model:" .opencode/agents/ must be empty outside the allowlist
+  assert.deepEqual(frees, [...SURVIVING_PINS].sort(), 'no static implementer-free-* pins may remain');
+  // No static model pin outside the 3 MUSCLE agents.
+  const ALLOWED_PINNED = new Set([...MUSCLE.map((a) => `${a}.md`), ...SURVIVING_PINS]);
   for (const f of fs.readdirSync(agentsDir)) {
-    if (!f.endsWith('.md')) continue;
-    if (f.startsWith('implementer-free-')) continue;
+    if (!f.endsWith('.md') || ALLOWED_PINNED.has(f)) continue;
     const text = fs.readFileSync(path.join(agentsDir, f), 'utf8');
     const fm = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
     assert.ok(fm, `${f}: missing frontmatter`);
     for (const line of fm[1].split(/\r?\n/)) {
-      assert.ok(!/^model:/.test(line), `${f}: static model pin forbidden (grep ^model: must be empty outside implementer-free-* allowlist)`);
+      assert.ok(!/^model:/.test(line), `${f}: static model pin forbidden outside the 3 MUSCLE agents`);
     }
   }
 });

@@ -1,7 +1,8 @@
 ---
 description: Maps unfamiliar code fast - symbols, flows, change impact - read-only codebase reconnaissance
 mode: subagent
-# UNPINNED – dispatched per orchestrator routing (BRAIN session / MUSCLE free-first)
+model: opencode-go/hy4-flash-free#high
+# MUSCLE pin — single free link; must match POOL/QUOTA_POOL/FALLBACK_TRIO
 temperature: 0.1
 permission:
   # V1 scalar permission; test-writer uses V2 permissions. Both enforced via tests.

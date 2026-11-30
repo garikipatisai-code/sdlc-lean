@@ -1,7 +1,8 @@
 ---
 description: Writes or extends tests for a behavior, following the repo's existing test stack and hermetic fakes
 mode: subagent
-# UNPINNED – dispatched per orchestrator routing (BRAIN session / MUSCLE free-first)
+model: opencode-go/hy4-flash-free#high
+# MUSCLE pin — single free link; must match POOL/QUOTA_POOL/FALLBACK_TRIO
 # V1 fallback header: V1 hosts ignore V2 permissions – treat as edit deny/bash ask/task deny (fail-closed).
 permissions:
   # V1 parity: V1 hosts ignore path-glob resources; runtime seam

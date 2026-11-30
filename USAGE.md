@@ -149,6 +149,7 @@ Every pipeline also has an explicit slash command when you want determinism:
 | `/game <what>` | design → plan → build → perf/a11y gate → ship |
 | `/preview <what>` | read-only preview → goal/steps/files/risk/check → human approval (never implements) |
 | `/release <what>` | read-only diff/PRs → draft notes → version bump → hand off (never publishes) |
+| `/determined on\|off\|status` | Session-only opt-in flag (session override > `DETERMINED_EXECUTION=1` > default off); default-off byte-identical, no gate, read-only when off |
 | `/sdlc-lean` | Status: activation proof + installed skills/agents/commands |
 
 ## 4. What happens automatically
@@ -197,9 +198,10 @@ node scripts/spec-check.mjs approve docs/plans/<slug>.md --machine --envelope <e
 
 ## 5. Skills & agents reference
 
-| Skills (40) | Purpose |
+| Skills (56) | Purpose |
 |---|---|
-| `using-sdlc-lean` | Router: infers pipeline + scrutiny |
+| `using-sdlc-lean` | Router: infers pipeline + scrutiny; owns the one holistic core (`retrieve → verify → merge → prove`) consumed by pointer, never forked |
+| `docx` · `xlsx` · `pptx` · `pdf` · `mobile` · `a11y-deep` · `webapp-testing` · `mcp-builder` · `data-eng` · `mlops` · `db` · `compliance` · `iac` · `k8s` · `cicd` · `observability` | 16 thin domain skills: one provenance snapshot, budgets and merger defined once in the core; no local reimplementation |
 | `research-protocol` | Empirical experiments: frozen protocol, device locks, evidence bundle, provenance (null counts as done); phase ledger (`scripts/research/phase.mjs`) for absolute UTC deadlines, observation allowance, cumulative limits, recovery authorization, delegation scope, durable handoff |
 | `autonomous-loop` | Goal-driven loop protocol: budgets, stop rules, give-up-honestly report; checkpoints stay informational inside an approved phase, continuation never opens a new phase |
 | `option-selection` | Research-first decisions: binary criteria matrix → pick → record; swap order for two options. |
@@ -215,7 +217,7 @@ node scripts/spec-check.mjs approve docs/plans/<slug>.md --machine --envelope <e
 | `requesting-code-review` · `receiving-code-review` · `lean-review` | Review in/out + over-engineering audit |
 | `reviewing-security` · `investigating-performance` · `evolving-schemas` · `writing-release-notes` | Rigor skills |
 | `incident-postmortem` · `dependency-upgrade` · `threat-model` · `adr` | Lifecycle: postmortems, safe bumps, design-time threat modeling, decision records |
-| `using-git-worktrees` · `dispatching-parallel-agents` · `managing-tasks` | Isolation, parallel work (fan-out/fan-in), persistence |
+| `using-git-worktrees` · `finishing-a-development-branch` · `dispatching-parallel-agents` · `managing-tasks` | Isolation, human-gated finish (merge/PR/keep), parallel work (fan-out/fan-in), persistence |
 | `exploring-codebase` · `acquiring-capabilities` · `deep-research` · `communicating-concisely` · `simplified-technical-english` | Orientation, reuse, research, output |
 | `writing-skills` · `diagnosing-sdlc` | Meta: author skills, debug the suite |
 

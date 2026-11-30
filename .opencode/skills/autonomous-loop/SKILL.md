@@ -5,6 +5,8 @@ description: Use when asked to achieve a goal autonomously - "keep going until",
 
 # Autonomous Loop
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Auto is the default **inside the envelope**: drive a goal to done **without
 asking inside an approved phase**. Each iteration is a full SDLC pass. Stop
 only when acceptance criteria are met with fresh evidence, a budget rule

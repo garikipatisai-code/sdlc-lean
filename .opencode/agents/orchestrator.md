@@ -20,6 +20,8 @@ permission:
   # tools allowlist: todowrite allow, task 7 workers allow, all else deny
 ---
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 ## Index
 
 - [Model routing](#model-routing)

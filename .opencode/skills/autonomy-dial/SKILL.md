@@ -5,6 +5,8 @@ description: Use when running agentic loops with adjustable autonomy - Observe t
 
 # Autonomy Dial
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Reimplemented from SOTA autonomy patterns (Cursor /goal + /loop, Copilot steer, verification-gated autonomy). No upstream code copied.
 
 ## Tiers

@@ -5,6 +5,8 @@ description: Use when choosing between options or approaches - "which option", "
 
 # Option Selection
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 When more than one option could satisfy a requirement: **research first, then
 commit**. Never pick from memory or vibes. Skip the protocol only when exactly
 one option exists after the lean ladder (need it / reuse / stdlib / platform /

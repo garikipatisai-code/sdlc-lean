@@ -5,6 +5,8 @@ description: Use for work spanning sessions - persistent task state, progress le
 
 # Managing Tasks
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Sessions compact and restart; the ledger is what survives.
 
 ## State file

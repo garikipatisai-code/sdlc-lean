@@ -5,6 +5,8 @@ description: Use when changing APIs, database schemas, or shared contracts. Expa
 
 # Evolving Schemas
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 **Refusal: additive and destructive changes in the same deploy.**
 
 ## Expand/contract

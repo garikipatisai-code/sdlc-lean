@@ -5,7 +5,7 @@ description: Use when upgrading a dependency or a major version, or clearing ver
 
 # Dependency Upgrade
 
-One bump at a time, with the suite green between steps.
+One bump at a time, with the suite green between steps. Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
 
 ## Checklist
 

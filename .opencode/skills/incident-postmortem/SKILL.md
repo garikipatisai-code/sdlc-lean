@@ -5,6 +5,8 @@ description: Use when an incident or outage has happened and needs a blameless p
 
 # Incident Postmortem
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Blameless: find the conditions, not a person. Facts before narrative.
 
 ## Checklist

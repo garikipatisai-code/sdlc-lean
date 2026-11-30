@@ -57,4 +57,4 @@ Template and perspective table: `references/design-review.md`.
 - Architectural → next skill is ONLY `writing-plans`.
 - Bounded → may proceed directly to implementation with TDD.
 - Spike → findings report only; decide next step with the human.
-- Trust boundary in scope? Hand off to `threat-model`; its artifact is a design input.
+- Trust boundary in scope? Hand off to `threat-model`; its artifact is a design input. Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.

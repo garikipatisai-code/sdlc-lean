@@ -5,6 +5,8 @@ description: Use when reviewing code for security, before merging auth, input-ha
 
 # Reviewing Security
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 **Refusal: a finding without a traced path from attacker-controlled input to
 impact is not a finding.** An untraced concern is a question, not a finding.
 

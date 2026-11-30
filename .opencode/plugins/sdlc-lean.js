@@ -89,12 +89,23 @@ export const getBootstrapContent = () => {
     return null;
   }
   const { content } = extractAndStripFrontmatter(fs.readFileSync(routerPath, 'utf8'));
+  // Router/core seam: the full holistic-core contract lives in the router skill
+  // body (on demand, lint-checked). Bootstrap carries only a pointer so it stays
+  // router-only and under 5KB — never a forked or duplicated core.
+  const CORE_BEGIN = '<!-- HOLISTIC-CORE:BEGIN -->';
+  const CORE_END = '<!-- HOLISTIC-CORE:END -->';
+  const CORE_POINTER = 'Core: retrieve->verify->merge->prove; one budget + merger; provenance snapshot. Pointer, not fork.\n';
+  const start = content.indexOf(CORE_BEGIN);
+  const end = content.indexOf(CORE_END, start);
+  const routerContent = start >= 0 && end >= 0
+    ? content.slice(0, start) + CORE_POINTER + content.slice(end + CORE_END.length)
+    : content;
   _bootstrapCache = `<EXTREMELY_IMPORTANT>
 You have an SDLC suite.
 
 **IMPORTANT: The using-sdlc-lean skill content below is ALREADY LOADED — do NOT load "using-sdlc-lean" again via the skill tool.**
 
-${content}
+${routerContent}
 
 ${V1_MAPPING}
 </EXTREMELY_IMPORTANT>`;

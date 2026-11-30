@@ -5,6 +5,8 @@ description: Use when writing long prose, explanations, or generated documentati
 
 # Simplified Technical English (STE-informed)
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Plain, unambiguous prose for long or technical text. This is an
 **ASD-STE100-informed subset**, not the standard. Output is
 **STE-informed, never certified or compliant** [ASD-STE100 Issue 9, © ASD; the

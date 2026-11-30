@@ -5,6 +5,8 @@ description: Use when executing an approved implementation plan with independent
 
 # Subagent-Driven Development
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Parallel executor: one fresh subagent per independent task, per-task reviewer
 with an independent signal, bounded fix loop. Use when subagents are available
 and tasks are independent; otherwise `executing-plans`.

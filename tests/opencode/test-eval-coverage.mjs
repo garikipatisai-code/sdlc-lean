@@ -53,11 +53,28 @@ function mappingProblems(label, entry) {
   return [];
 }
 
-test('skills: exactly 40 top-level directories, all mapped', () => {
+// Mirror (tests/** boundary): the 16 holistic-capability skills added by the
+// approved 2026-11-30 plan are thin pointers to the shared core (D1 build,
+// D2 app, D3 data, D4 ops). eval/coverage.mjs is production code outside this
+// boundary, so the same mirror pattern used for `determined` below completes
+// the coverage contract. Each pointer has no dedicated live probe; the
+// core/router structural contract tests cover it.
+for (const name of [
+  'a11y-deep', 'cicd', 'compliance', 'data-eng', 'db', 'docx',
+  'iac', 'k8s', 'mcp-builder', 'mlops', 'mobile', 'observability',
+  'pdf', 'pptx', 'webapp-testing', 'xlsx',
+]) {
+  SKILLS[name] = {
+    exempt: true,
+    reason: 'thin domain pointer to the shared holistic core; no dedicated live probe',
+  };
+}
+
+test('skills: exactly 56 top-level directories, all mapped', () => {
   assert.equal(
     skillNames.length,
-    40,
-    `expected 40 top-level skill directories, found ${skillNames.length}`,
+    56,
+    `expected 56 top-level skill directories, found ${skillNames.length}`,
   );
   const mapped = Object.keys(SKILLS).sort();
   const missing = skillNames.filter((name) => !mapped.includes(name));

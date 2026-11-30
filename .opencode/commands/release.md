@@ -3,6 +3,8 @@ description: Draft release notes and a version bump from the diff - read-only, n
 agent: build
 ---
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Draft release notes for: $ARGUMENTS (default: current diff / merged PRs since the last tag).
 
 Invoke `writing-release-notes`. Read the diff and merged PRs `read-only`; change nothing in the working tree.

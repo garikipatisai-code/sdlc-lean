@@ -5,6 +5,8 @@ description: Use when a significant architectural decision is made and must be r
 
 # Architecture Decision Record
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Record the decision and its why. ADRs are append-only history: a decision is superseded, never rewritten.
 
 ## When

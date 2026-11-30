@@ -5,6 +5,8 @@ description: "Use when running empirical AI experiments with frozen protocols - 
 
 # Research Protocol
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Run empirical experiments so null/negative results count as **completed
 research**, not failure. Freeze first, execute under lock, prove with evidence.
 

@@ -61,6 +61,7 @@ const skillRefs = (content) => {
 
 const dirs = fs.readdirSync(skillsDir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.'));
 const seen = new Set();
+const bodies = new Map();
 for (const d of dirs) {
   const file = path.join(skillsDir, d.name, 'SKILL.md');
   if (!fs.existsSync(file)) { fail(`${d.name}: SKILL.md missing`); continue; }
@@ -79,6 +80,7 @@ for (const d of dirs) {
   // Body thinness gate: warn (never fail) when SKILL.md body exceeds 5 KB,
   // keeping 40/0 green until oversize skills are approved to fail.
   const body = content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
+  bodies.set(d.name, body);
   if (Buffer.byteLength(body) > 5120) {
     console.warn(`WARN: ${d.name}: body ${Math.round(Buffer.byteLength(body) / 1024)}KB > 5KB`);
   }
@@ -102,5 +104,53 @@ for (const d of dirs) {
     }
   }
 }
+
+// --- Holistic core: single-owner gate ----------------------------------------
+// The core contract (four ordered steps, budget + one merger, provenance
+// snapshot) is defined ONCE, in the router/core seam (using-sdlc-lean).
+// A second owner, a stray marker, or a domain-local step chain is a fork.
+const ROUTER = 'using-sdlc-lean';
+const CORE_BEGIN = '<!-- HOLISTIC-CORE:BEGIN -->';
+const CORE_END = '<!-- HOLISTIC-CORE:END -->';
+const CORE_STEPS = ['retrieve', 'verify', 'merge', 'prove'];
+const CORE_FIELDS = ['run', 'domain', 'sources', 'claims', 'budget', 'result', 'verdict'];
+
+const orderedSteps = (text) => {
+  const at = CORE_STEPS.map((s) => text.indexOf(s));
+  return at.every((v, i) => v >= 0 && (i === 0 || v > at[i - 1]));
+};
+
+const owners = dirs.filter((d) => (bodies.get(d.name) || '').includes(CORE_BEGIN));
+if (owners.length !== 1) fail(`core contract owners = ${owners.length} (want exactly 1: ${ROUTER})`);
+else if (owners[0].name !== ROUTER) fail(`core contract owned by "${owners[0].name}" (want ${ROUTER})`);
+
+for (const d of owners) {
+  const body = bodies.get(d.name);
+  const start = body.indexOf(CORE_BEGIN);
+  const end = body.indexOf(CORE_END, start);
+  if (end < 0) { fail(`${d.name}: unterminated core block (missing ${CORE_END})`); continue; }
+  const contract = body.slice(start + CORE_BEGIN.length, end);
+  if (!orderedSteps(contract)) fail(`${d.name}: core steps must appear once, in order: retrieve -> verify -> merge -> prove`);
+  if (!/\bprovenance\b/i.test(contract)) fail(`${d.name}: core must define the provenance snapshot`);
+  if (!/\bbudget\b/i.test(contract) || !/\bmerger\b/i.test(contract)) fail(`${d.name}: core must define budget and the single merger`);
+  if (!/\b(once|single|only)\b/i.test(contract)) fail(`${d.name}: core must state budget + merger are single-sourced`);
+  for (const field of CORE_FIELDS) {
+    if (!new RegExp(`\\b${field}\\b`).test(contract)) fail(`${d.name}: provenance snapshot missing field "${field}"`);
+  }
+}
+
+// Pointer, not fork: outside the one core block no skill may restate the chain
+// or carry a core marker.
+for (const d of dirs) {
+  let scan = bodies.get(d.name) || '';
+  if (d.name === ROUTER) {
+    const s = scan.indexOf(CORE_BEGIN);
+    const e = scan.indexOf(CORE_END, s);
+    if (s >= 0 && e >= 0) scan = scan.slice(0, s) + scan.slice(e + CORE_END.length);
+  }
+  if (scan.includes(CORE_BEGIN) || scan.includes(CORE_END)) fail(`${d.name}: stray core marker (pointer, not fork)`);
+  if (orderedSteps(scan)) fail(`${d.name}: core steps restated outside the core (pointer, not fork)`);
+}
+
 console.log(`checked ${dirs.length} skills, ${failures} failures`);
 process.exit(failures ? 1 : 0);

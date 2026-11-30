@@ -1,4 +1,4 @@
-// Skill contracts: generic rules for all 40 top-level skills, specific hard
+// Skill contracts: generic rules for all 56 top-level skills, specific hard
 // rules for 11 high-risk skills, 6 evidence contracts, 2 route contracts, the
 // release command contract, the writing-skills coverage rule, and the live
 // status-command output. Structural evidence, not runtime enforcement
@@ -47,11 +47,11 @@ function prose(text) {
   return collapse(body);
 }
 
-test('skills: exactly 40 top-level directories, each with SKILL.md', () => {
+test('skills: exactly 56 top-level directories, each with SKILL.md', () => {
   assert.equal(
     skillNames.length,
-    40,
-    `expected 40 top-level skill directories, found ${skillNames.length}`,
+    56,
+    `expected 56 top-level skill directories, found ${skillNames.length}`,
   );
   const missing = skillNames.filter((name) => !fs.existsSync(skillFile(name)));
   assert.deepEqual(missing, [], `missing SKILL.md: ${missing.join(', ')}`);
@@ -385,7 +385,7 @@ test('writing-skills: prose names the coverage entry rule', () => {
   }
 });
 
-test('status command: reports 40 project skills, not 60', () => {
+test('status command: reports 56 project skills, not 60', () => {
   const text = fs.readFileSync(
     path.join(root, '.opencode/commands/sdlc-lean.md'),
     'utf8',
@@ -406,7 +406,7 @@ test('status command: reports 40 project skills, not 60', () => {
       },
     });
     assert.equal(result.status, 0, result.stderr || result.stdout);
-    assert.match(result.stdout, /project skills: 40/, result.stdout);
+    assert.match(result.stdout, /project skills: 56/, result.stdout);
     assert.doesNotMatch(result.stdout, /project skills: 60/, result.stdout);
   } finally {
     fs.rmSync(home, { recursive: true, force: true });

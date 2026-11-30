@@ -5,6 +5,8 @@ description: Use when about to claim work is complete, fixed, or passing, before
 
 # Verification Before Completion
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 **NO COMPLETION CLAIMS WITHOUT FRESH VERIFICATION EVIDENCE.** Stale results
 (from before your last edit) do not count.
 

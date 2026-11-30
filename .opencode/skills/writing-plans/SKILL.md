@@ -5,6 +5,8 @@ description: Use when you have an approved spec or requirements for a multi-step
 
 # Writing Plans
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Break approved work into tasks with one verifiable outcome each. One plan file per feature
 (e.g. `docs/plans/YYYY-MM-DD-<slug>.md`). Visual-first: a plan is a diagram plus a task table, not an essay.
 

@@ -5,6 +5,8 @@ description: Use when receiving code review feedback, before implementing sugges
 
 # Receiving Code Review
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Treat every finding as a hypothesis, not an order.
 
 1. **Verify**: reproduce or trace each finding. If you cannot reproduce it, reject it with evidence — do not "fix" phantoms.

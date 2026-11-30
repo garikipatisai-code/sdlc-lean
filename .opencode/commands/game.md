@@ -3,6 +3,8 @@ description: End-to-end web-game pipeline - design, plan, build, perf/a11y gate,
 agent: build
 ---
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Web game end-to-end for: $ARGUMENTS.
 
 Follow the pipeline, invoking each skill in order. Do not skip steps:

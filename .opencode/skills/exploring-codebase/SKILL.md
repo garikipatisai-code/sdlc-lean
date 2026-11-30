@@ -5,6 +5,8 @@ description: Use when orienting in unfamiliar code - mapping architecture, traci
 
 # Exploring Codebase
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Read-only. No edits; shell only for search/read commands.
 
 ## Operations

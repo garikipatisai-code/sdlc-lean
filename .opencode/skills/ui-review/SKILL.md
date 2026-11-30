@@ -5,6 +5,8 @@ description: Use when asked to review UI, check accessibility, audit design, rev
 
 # UI Review
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Adapter of `vercel-labs/agent-skills` (`web-design-guidelines` + `react-best-practices`, MIT). See `references/ATTRIBUTION.md`.
 
 ## Procedure

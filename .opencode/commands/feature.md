@@ -3,6 +3,8 @@ description: End-to-end feature pipeline - explore, plan, implement, review, ver
 agent: build
 ---
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 New feature end-to-end for: $ARGUMENTS.
 
 Follow the pipeline, invoking each skill in order. Do not skip steps:

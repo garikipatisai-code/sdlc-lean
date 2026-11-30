@@ -5,6 +5,8 @@ description: Use when a question needs external evidence rather than local code 
 
 # Deep Research
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Evidence over vibes. Plan → parallel search → assess gaps → cite → synthesize.
 
 ```mermaid

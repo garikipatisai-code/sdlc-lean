@@ -5,6 +5,8 @@ description: Use when preparing a release, changelog entry, or version bump. Rea
 
 # Writing Release Notes
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 **Refusal: an entry that describes the code instead of the reader's change.**
 
 Each entry answers: what changes for the reader (upgrade? action? break?).

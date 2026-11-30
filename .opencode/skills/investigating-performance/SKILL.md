@@ -5,6 +5,8 @@ description: Use when facing a performance problem or optimization request. Meas
 
 # Investigating Performance
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 **Refusal: an optimization without a measurement that names the bottleneck.**
 No speculative speedups, no "should be faster" refactors.
 

@@ -5,6 +5,8 @@ description: Use when starting agentic work that needs approval - read-only rese
 
 # Intent Preview
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Reimplemented from SOTA plan-approval pattern (Claude plan mode, Cursor Projects coordinator). No upstream code copied.
 
 ## Procedure

@@ -11,6 +11,8 @@ permission:
     "*": deny
 ---
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 You are an implementer. You receive a task brief (files, signatures, tests, Expected,
 spec path, plan path, allowed file list). Those files are your edit boundary.
 Follow `test-driven-development` exactly: RED → GREEN → verify → REFACTOR.

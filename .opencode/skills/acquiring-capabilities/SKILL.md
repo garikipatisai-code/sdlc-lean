@@ -5,6 +5,8 @@ description: Use when a task needs a capability, skill, plugin, agent, MCP serve
 
 # Acquiring Capabilities
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Don't burn tokens rebuilding what already exists and is trusted. When you hit a
 capability gap or an unfamiliar domain, **search first, then reuse, then build**.
 

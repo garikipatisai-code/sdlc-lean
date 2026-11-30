@@ -5,6 +5,8 @@ description: Use when implementing any feature or bugfix, before writing impleme
 
 # Test-Driven Development
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Test-first generates the external signal: a failing test is the only proof the
 change is observable. TDD reliably adds tests; it does not by itself guarantee
 quality or productivity.

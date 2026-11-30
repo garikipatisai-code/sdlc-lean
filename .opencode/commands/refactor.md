@@ -3,6 +3,8 @@ description: Safe refactoring - impact analysis, decomposition, implementation, 
 agent: build
 ---
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Safe refactoring for: $ARGUMENTS.
 
 1. **Impact** — map all callers and dependents of the target (read-only). What breaks if this changes?

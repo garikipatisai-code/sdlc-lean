@@ -14,9 +14,19 @@ Never ask the user to pick a mode or workflow — infer and proceed.
 
 ## The Rule
 
-**Check for a relevant skill BEFORE any response or action** — including
-questions and exploration. Announce "Using [skill] to [purpose]" and follow it exactly.
-Every human-facing word follows `communicating-concisely` (STE-lite, 30s budget, visuals over walls).
+**Check for a relevant skill BEFORE any response** — questions included. Announce "Using [skill] to [purpose]"; follow exactly. Words follow `communicating-concisely` (STE-lite, 30s, visuals).
+
+<!-- HOLISTIC-CORE:BEGIN -->
+## Holistic core (single owner)
+
+Router picks a domain by pointer; domain consumes the core. Never fork or copy it.
+
+Steps, fixed order: `retrieve` → `verify` → `merge` → `prove`.
+
+Budget + single merger live here only; no domain sets a budget or merges twice.
+
+Provenance snapshot (one per run, same fields everywhere): `run`, `domain`, `sources`, `claims`, `budget`, `result`, `verdict`.
+<!-- HOLISTIC-CORE:END -->
 
 ## Auto-Routing (infer intent, do not ask)
 

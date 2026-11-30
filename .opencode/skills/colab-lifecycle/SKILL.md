@@ -5,6 +5,8 @@ description: Use when work connects to, inspects, runs code on, or releases a Go
 
 # Colab Lifecycle
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Run approved Colab workloads end to end. The pinned `colab-mcp` server is a
 **proxy with no runtime controls**: it can edit and run notebook cells, but it
 cannot allocate, inspect, or shut down a runtime. Allocation is **manual**

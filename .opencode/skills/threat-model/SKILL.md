@@ -5,6 +5,8 @@ description: Use when designing or changing anything that crosses a trust bounda
 
 # Threat Model
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 **Inbound route**: `brainstorming` hands off when a trust boundary is in scope;
 `reviewing-security` hands off when a finding needs a design fix. The artifact is
 a design input.

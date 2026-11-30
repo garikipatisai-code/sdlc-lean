@@ -5,6 +5,8 @@ description: Use when completing tasks, implementing features, or before merging
 
 # Requesting Code Review
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 The reviewer needs the **approved spec and plan**, not just the diff — scope
 drift is invisible without them. Pass: spec path, plan path, the plan's `files`
 list, the `diff`, and the raw `Verify` output. A self-report is not evidence.

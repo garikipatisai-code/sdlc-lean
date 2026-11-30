@@ -3,6 +3,8 @@ description: Read-only security assessment - audit, scan, dead code, dependencie
 agent: security-reviewer
 ---
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Read-only security assessment. Scope: $ARGUMENTS (default: current diff / changed files).
 
 1. **Audit** — follow `reviewing-security`: trace attacker-controlled input to impact for every finding. No traced path = no finding.

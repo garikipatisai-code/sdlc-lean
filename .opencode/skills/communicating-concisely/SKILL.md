@@ -5,6 +5,8 @@ description: Use whenever communicating with the human - status updates, explana
 
 # Communicating Concisely
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Human attention per response: ~30 seconds (~120 words). Only then can a human
 comfortably oversee agent-driven development. Every human-facing output obeys this.
 

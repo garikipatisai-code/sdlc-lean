@@ -6,7 +6,7 @@ description: Use when starting feature work that needs isolation, before executi
 # Using Git Worktrees
 
 Hook: `git worktree add` passes by design (`checkMergeGuard` never blocks worktree commands); baseline recording stays artifact-level (agent-written) — deferred residual.
-Isolate work so parallel agents and experiments never collide.
+Isolate work so parallel agents and experiments never collide. Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
 
 ## Setup
 

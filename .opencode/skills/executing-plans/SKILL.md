@@ -5,6 +5,8 @@ description: Use when executing an approved implementation plan yourself in the 
 
 # Executing Plans
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Inline executor for an approved plan from `writing-plans`. Alternative:
 `subagent-driven-development` for parallel subagent execution.
 

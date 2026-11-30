@@ -3,6 +3,8 @@ description: Evidence-based bug resolution - reproduce, trace, fix, review, conf
 agent: build
 ---
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Bug resolution for: $ARGUMENTS.
 
 1. **Explore** — map the suspect area (read-only).

@@ -5,6 +5,8 @@ description: Use when building new UI or reshaping existing UI - distinctive vis
 
 # Frontend Design
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Source: `anthropics/skills#frontend-design` (Apache-2.0). Full upstream prose is authoritative; this file is the lean adapter. See `references/ATTRIBUTION.md`. Design tokens: `references/design-tokens.md`.
 
 ## Direction

@@ -5,6 +5,8 @@ description: Use when a session went wrong - derailed plan, ignored skills, repe
 
 # Diagnosing SDLC
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 **Inbound route**: `systematic-debugging` after its two-strike stop, or any
 session that derailed. Before retrying, diagnose with citations (`path:line`
 for code, quotes for conversation).

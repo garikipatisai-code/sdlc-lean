@@ -9,7 +9,7 @@ description: Use when building, designing, porting, or shipping a web-based game
 stable 60 fps on a mid-tier phone, first gameplay within 20 s, initial download
 within portal limits, deterministic simulation with replay, authoritative netcode
 where multiplayer exists, full input and accessibility coverage, and enforced
-frame/asset budgets. Refuse to call a build S-tier without that evidence.
+frame/asset budgets. Refuse to call a build S-tier without that evidence. Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
 
 ## Route first
 

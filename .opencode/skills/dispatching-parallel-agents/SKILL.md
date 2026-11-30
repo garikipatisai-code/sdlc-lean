@@ -5,6 +5,8 @@ description: Use when 2 or more independent tasks can run concurrently (fan-out)
 
 # Fan-out / Fan-in
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Two phases. Most parallel work fails at **fan-in** — merging without a contract
 duplicates results, loses work, or silently hides conflicts.
 

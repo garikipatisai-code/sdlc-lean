@@ -5,6 +5,8 @@ description: Use when implementation is complete and all tests pass, to decide h
 
 # Finishing a Development Branch
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Hook: agent `git merge` is refused at runtime (`checkMergeGuard` in `.opencode/plugins/sdlc-lean.js`); safe abort (`git merge --abort`/`--quit`) still passes — merging stays ALWAYS-human.
 
 1. Full verification green **on the final SHA** (`verification-before-completion`); record the SHA.

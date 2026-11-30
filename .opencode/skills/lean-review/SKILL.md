@@ -5,6 +5,8 @@ description: Use when a diff feels big, before merging, or to audit a repo for o
 
 # Lean Review
 
+> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+
 Review a diff (default) or whole repo (`repo` scope) for over-engineering.
 Complements `requesting-code-review` — leanness only, correctness out of scope.
 Never apply fixes; hand back the list.

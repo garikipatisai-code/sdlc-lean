@@ -1,7 +1,7 @@
 ---
 description: Executes one plan task with TDD, self-review, and evidence reporting
 mode: subagent
-model: opencode-go/hy4-flash-free#high
+model: opencode-go/beam-free#max
 # MUSCLE pin — single free link; must match POOL/QUOTA_POOL/FALLBACK_TRIO
 temperature: 0.2
 permission:

@@ -97,17 +97,17 @@ Route by reversibility (C2):
 ## Model routing (pinned free MUSCLE link, quota-aware)
 
 Pool: single source = routing table below (MUSCLE tier) / `POOL` in
-`sdlc-lean.js`; exactly one free link: `opencode-go/hy4-flash-free`.
+`sdlc-lean.js`; exactly one free link: `opencode-go/beam-free`.
 No round-robin, no dispatch-time free-model selection, no model pins beyond
 the three MUSCLE agent frontmatter lines. Re-probe only to confirm the
-pinned id is still present at cost 0/0; if it is gone, stop and escalate —
-never substitute another model.
+pinned id passes the cheap probe gate (`cost 0/0`, `tool_call`, caps proven);
+if it is missing or unproven, stop and escalate — never substitute another model.
 
 Fallback: orchestrator's own session model (UNPINNED, inherits session — whatever you chose) when the pinned link is exhausted — only after admission (see the Admission paragraph) passes + explicit spend approval + ask-to-extend (fresh approval); never auto-paid (cap + ask-to-extend; secrets never free).
-Selection allowlist (deny-rest-by-default): the only eligible free model is `opencode-go/hy4-flash-free`. Every other free model is denied by default. Allowlist admission is exact-ID/stem only; the paid gpt-oss family is denied by containment. Not allowlisted: `muse-spark*` family, `poolside/laguna*` (`laguna`, expired), `liquid/lfm*` (not-for-coding), `thinkingmachines/inkling-2-small:free` (harness-only), content-safety no-tools models. Never a free contributor fallback. BRAIN roles always run on whichever model the orchestrator session runs (UNPINNED, cap-counted, secrets never free, never free pool). Paid fallback = session model only, explicit spend approval + ask-to-extend (fresh approval, not covered by the rate-limit exception). No provider model hardcoded as required BRAIN ID.
+Selection allowlist (deny-rest-by-default): the only eligible free model is `opencode-go/beam-free`. Every other free model is denied by default. Allowlist admission is exact-ID/stem only; the paid gpt-oss family is denied by containment. Not allowlisted: `muse-spark*` family, `poolside/laguna*` (`laguna`, expired), `liquid/lfm*` (not-for-coding), `thinkingmachines/inkling-2-small:free` (harness-only), content-safety no-tools models. Never a free contributor fallback. BRAIN roles always run on whichever model the orchestrator session runs (UNPINNED, cap-counted, secrets never free, never free pool). Paid fallback = session model only, explicit spend approval + ask-to-extend (fresh approval, not covered by the rate-limit exception). No provider model hardcoded as required BRAIN ID.
 
 Orchestrator stays UNPINNED (inherits the session model). MUSCLE workers pin
-`model: opencode-go/hy4-flash-free#high` in their own frontmatter; dispatch
+`model: opencode-go/beam-free#max` in their own frontmatter; dispatch
 never overrides it, and records one ledger row per dispatch
 (model + account + effort + thinking).
 
@@ -130,7 +130,7 @@ Privacy: secrets NEVER to any free endpoint; non-secret code may use any
 endpoint incl. training (non-ZDR ok).
 
 Allowlist (canonical, deny-rest-by-default): selectable = the routing-table
-MUSCLE pin only (`opencode-go/hy4-flash-free#high`); everything else is denied
+MUSCLE pin only (`opencode-go/beam-free#max`); everything else is denied
 by default. `muse-spark*`, `laguna` (`poolside/laguna*`, expired), `lfm`
 (`liquid/lfm*`, not-for-coding), inkling-2-small (harness-only), and
 content-safety no-tools models are simply not allowlisted. Allowlist admission is exact-ID/stem only; the paid gpt-oss family is denied by containment.
@@ -148,8 +148,8 @@ Tiers (MUSCLE model comes from the agent frontmatter; dispatch sets only account
   security-reviewer.
 - **MUSCLE** — single pinned free link (thick briefs required;
   secrets NEVER to any free endpoint). Roles: explorer maps, implementer +
-  test-writer execution. Model: `opencode-go/hy4-flash-free#high` (variants
-  `none|high`; cost 0/0). No round-robin, no other free model, no silent
+  test-writer execution. Model: `opencode-go/beam-free#max` (variants
+  `low|medium|high|xhigh|max`; cost 0/0). No round-robin, no other free model, no silent
   downgrade. On `429`/provider-error → stop + escalate.
   All free exhausted → orchestrator's own model (BRAIN fallback only; cap + ask-to-extend) only after admission (see the Admission paragraph) passes + explicit spend approval + ask-to-extend (fresh approval, not covered by the rate-limit exception); exhaustion with no approval → stop + escalate with cooldown entries, never auto-paid. Secrets NEVER to any free endpoint.
 
@@ -161,9 +161,9 @@ Tiers (MUSCLE model comes from the agent frontmatter; dispatch sets only account
 | brainstorming facilitation | BRAIN | orchestrator session model | cap + ask-to-extend; secrets never free |
 | code-reviewer | BRAIN | orchestrator session model | cap + ask-to-extend; secrets never free |
 | security-reviewer | BRAIN | orchestrator session model | cap + ask-to-extend; secrets never free |
-| explorer (maps) | MUSCLE | `opencode-go/hy4-flash-free#high` (single free link; 429 → stop + escalate) → BRAIN (orchestrator's own model) only after explicit spend approval | thick brief: file:line anchors, verbatim cmds, 3-5 steps, hashes |
-| implementer | MUSCLE | `opencode-go/hy4-flash-free#high` (single free link; 429 → stop + escalate) → BRAIN (orchestrator's own model) only after explicit spend approval | thick brief: file:line anchors, verbatim cmds, 3-5 steps, hashes |
-| test-writer | MUSCLE | `opencode-go/hy4-flash-free#high` (single free link; 429 → stop + escalate) → BRAIN (orchestrator's own model) only after explicit spend approval | thick brief: file:line anchors, verbatim cmds, 3-5 steps, hashes |
+| explorer (maps) | MUSCLE | `opencode-go/beam-free#max` (single free link; 429 → stop + escalate) → BRAIN (orchestrator's own model) only after explicit spend approval | thick brief: file:line anchors, verbatim cmds, 3-5 steps, hashes |
+| implementer | MUSCLE | `opencode-go/beam-free#max` (single free link; 429 → stop + escalate) → BRAIN (orchestrator's own model) only after explicit spend approval | thick brief: file:line anchors, verbatim cmds, 3-5 steps, hashes |
+| test-writer | MUSCLE | `opencode-go/beam-free#max` (single free link; 429 → stop + escalate) → BRAIN (orchestrator's own model) only after explicit spend approval | thick brief: file:line anchors, verbatim cmds, 3-5 steps, hashes |
 
 Rule: ambiguous/complex synthesis defaults BRAIN; well-scoped execution defaults
 MUSCLE in the order above with file:line anchors + verbatim cmds + 3-5 steps +
@@ -173,12 +173,12 @@ auto-spend. Secrets never to any free endpoint.
 <a id="reasoning-effort-defaults"></a>
 ## Reasoning-effort defaults (per tier)
 
-Reasoning effort is set per dispatch via the model's reasoning knob; never max by default (429 risk).
-Hardship/rework escalates +1 effort where a knob exists, capped at `high`; MUSCLE is already at its only non-`none` variant, so hardship escalates the TASK to BRAIN instead of the effort knob.
+Reasoning effort is set per dispatch via the model's reasoning knob; BRAIN never max by default (429 risk).
+Hardship/rework escalates +1 effort where a knob exists, capped at `high` for BRAIN; MUSCLE is already pinned at `#max`, so hardship escalates the TASK to BRAIN instead of the effort knob.
 
-- **MUSCLE** — `high` reasoning effort: `opencode-go/hy4-flash-free#high` (model variants `none|high`; no medium).
+- **MUSCLE** — `max` reasoning effort: `opencode-go/beam-free#max` (model variants `low|medium|high|xhigh|max`).
 - **BRAIN** — `high` reasoning effort (orchestrator session model).
-- **Never max-by-default** — `high` only for BRAIN and the pinned MUSCLE link; MUSCLE never requests max effort to avoid 429/provider backoff.
+- **Never max-by-default (BRAIN)** — `high` for BRAIN to avoid 429/provider backoff; MUSCLE pins `opencode-go/beam-free#max` explicitly as its single availability pin.
 
 <a id="delegation-quality-checklist"></a>
 ## Delegation Quality checklist
@@ -194,7 +194,7 @@ Pre-dispatch verify: check role→tier table before every dispatch; mismatch →
 
 <a id="free-model-dispatch"></a>
 ### Free-model dispatch (pinned link)
-- MUSCLE dispatches go to `opencode-go/hy4-flash-free#high` — never a re-discovered substitute. Confirm the id is present at cost `0/0` before a phase (cheap models API); if missing, stop + escalate. One task per dispatch; explicit file:line anchors; verbatim commands; expected exit codes; 3-5 step max; no implicit context; cite prior hashes `e161aed0`, `582e3658`, `p95 10.8` where relevant.
+- MUSCLE dispatches go to `opencode-go/beam-free#max` — never a re-discovered substitute. Confirm the id passes the cheap probe gate (`cost 0/0`, `tool_call`, caps proven) before a phase; if missing or unproven, stop + escalate. One task per dispatch; explicit file:line anchors; verbatim commands; expected exit codes; 3-5 step max; no implicit context; cite prior hashes `2afca50`, `b4621b1`, `bca834a` where relevant.
 
 <a id="self-verify-before-return"></a>
 ### Self-verify before return

@@ -180,5 +180,35 @@ test('variant-aware cooling: bare-id cooldown skips the #variant entry', () => {
 });
 
 test('single-link pin: variant self-hop returns null', () => {
-  assert.equal(phase.resolveNextFreeLink(phase.QUOTA_POOL, 'opencode-go/hy4-flash-free#high'), null);
+  assert.equal(phase.resolveNextFreeLink(phase.QUOTA_POOL, 'opencode-go/beam-free#max'), null);
+});
+
+test('phase probe-gate & cooldown mirror parity for beam-free#max', async () => {
+  assert.equal(phase.probeQuotaPinnedModel([{ id: 'opencode-go/beam-free', source: 'console' }]).ok, false);
+  assert.equal(phase.probeQuotaPinnedModel([{ id: 'opencode-go/beam-free', cost: 0, tool_call: true }]).ok, false);
+  assert.throws(() => phase.assertQuotaPinnedModelProbe([{ id: 'opencode-go/beam-free', cost: 0, text: true }]), /probe gate failed/);
+  const okCatalog = [{
+    id: 'opencode-go/beam-free',
+    cost: { input: 0, output: 0 },
+    capabilities: { tools: true, tool_call: true, text: true },
+  }];
+  assert.equal(phase.probeQuotaPinnedModel(okCatalog, { targetId: 'opencode-go/beam-free#max' }).ok, true);
+  assert.equal(phase.assertQuotaPinnedModelProbe(okCatalog).ok, true);
+  const res = await phase.runQuotaCheapProbeGate(async (url) => {
+    if (url.includes('openrouter.ai')) {
+      return {
+        ok: true,
+        json: async () => ({
+          data: [{
+            id: 'opencode-go/beam-free',
+            supported_parameters: ['tools'],
+            pricing: { prompt: 0, completion: 0 },
+            architecture: { output_modalities: ['text'] },
+          }],
+        }),
+      };
+    }
+    return { ok: true, json: async () => ({}) };
+  });
+  assert.equal(res.ok, true);
 });

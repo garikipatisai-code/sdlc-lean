@@ -10,12 +10,12 @@
 // falls back to a copy of FALLBACK_TRIO. Models not on the allowlist are
 // denied (deny-rest-by-default).
 // CROSS-PIN (MUSCLE pin, QUOTA_VOCAB_PIN@2): FALLBACK_TRIO == POOL ==
-// QUOTA_POOL == the single MUSCLE link 'opencode-go/hy4-flash-free'. No
+// QUOTA_POOL == the single MUSCLE link 'opencode-go/beam-free'. No
 // 3-tail, no round-robin. No shared import (zero-dep/V1+V2 compat). A
 // 429/provider-error on the link → resolveNextFreeLink returns null → stop +
 // escalate; never substitute another free model, never auto-paid.
 export const QUOTA_VOCAB_PIN = '2';
-export const FALLBACK_TRIO = Object.freeze(['opencode-go/hy4-flash-free']);
+export const FALLBACK_TRIO = Object.freeze(['opencode-go/beam-free']);
 
 const SECRET_RE = /secret|key|token/i;
 

@@ -1,7 +1,7 @@
 ---
 description: Maps unfamiliar code fast - symbols, flows, change impact - read-only codebase reconnaissance
 mode: subagent
-model: opencode-go/hy4-flash-free#high
+model: opencode-go/beam-free#max
 # MUSCLE pin — single free link; must match POOL/QUOTA_POOL/FALLBACK_TRIO
 temperature: 0.1
 permission:

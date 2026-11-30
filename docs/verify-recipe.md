@@ -11,7 +11,7 @@ node scripts/spec-check.mjs verify --require-active   # active spec gate: no dri
 
 Routing verify (free-only, no paid — live smoke is opt-in, never required for completion claims):
 
-Single pinned link: `opencode-go/hy4-flash-free#high` (cost 0/0; variants none|high).
+Single pinned link: `opencode-go/beam-free#max` (cost 0/0; variants low|medium|high|xhigh|max).
 `POOL == QUOTA_POOL == FALLBACK_TRIO` (`QUOTA_VOCAB_PIN@2`); no round-robin, no dispatch-time discovery, no dynamic free-first selection.
 Fallback: orchestrator session model (BRAIN; admission + explicit spend approval + ask-to-extend; secrets never free; no approval → stop + escalate). No other free model is a fallback.
 Trigger `429`/`provider-error` only (billing codes never trigger):
@@ -23,14 +23,14 @@ tiny completion `max_tokens:1` (never paid). Per-dispatch ledger row
 (model + account); delegation narrow-only; secrets NEVER to free. Resolver:
 `eval/lib/free-models.mjs` is eval/observability only; dispatch uses `POOL` only.
 ```sh
-npm run eval          # exit 0; confirm 44 probes listed, routing group = 21 (hy4 pin)
-opencode run --archived --model opencode-go/hy4-flash-free "ping: reply ok"
+npm run eval          # exit 0; confirm 44 probes listed, routing group = 21 (beam pin)
+opencode run --archived --model opencode-go/beam-free "ping: reply ok"
 ```
 
 Catalog re-probe procedure (documented, not automated — never auto-switch pins):
 
 ```sh
-curl -s -H "Authorization: Bearer $OPENROUTER_API_KEY" https://openrouter.ai/api/v1/models | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{for(const m of JSON.parse(d).data){if(/north-mini-code|flint-v1\.0|dots-3-note|nemotron-3-ultra|nemotron-3.5-super-vl|gpt-oss-120b|laguna|inkling|lfm-2\.5|content-safety|hy4-flash-free/i.test(m.id))console.log(m.id,'|',m.expiration_date??'no-expiry');}})"
+curl -s -H "Authorization: Bearer $OPENROUTER_API_KEY" https://openrouter.ai/api/v1/models | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{for(const m of JSON.parse(d).data){if(/north-mini-code|flint-v1\.0|dots-3-note|nemotron-3-ultra|nemotron-3.5-super-vl|gpt-oss-120b|laguna|inkling|lfm-2\.5|content-safety|beam-free/i.test(m.id))console.log(m.id,'|',m.expiration_date??'no-expiry');}})"
 ```
 
 1. Compare each pinned/denylisted ID's `expiration_date` against the

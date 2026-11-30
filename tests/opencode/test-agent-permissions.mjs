@@ -235,7 +235,7 @@ test('Phase C T3 seam pin: tasks 1-2 intact plus hooks unwired', async () => {
 test('T2 pins: MUSCLE pinned to single free link, BRAIN + orchestrator UNPINNED', () => {
   const BRAIN = ['researcher', 'planner', 'code-reviewer', 'security-reviewer'];
   const MUSCLE = ['explorer', 'implementer', 'test-writer'];
-  const PIN = 'opencode-go/hy4-flash-free#high';
+  const PIN = 'opencode-go/beam-free#max';
   // BRAIN roles stay UNPINNED: no model: and UNPINNED marker present.
   for (const agent of BRAIN) {
     const { yaml } = frontmatter(`.opencode/agents/${agent}.md`);

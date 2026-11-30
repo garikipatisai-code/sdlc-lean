@@ -1987,7 +1987,7 @@ export const recordHostEvidence = async (event, root) => {
 // (intentional duplication: V1/V2 compat + drift risk accepted over shared-module
 // coupling). No shared import (zero-dep). Tests pin all three copies.
 // CROSS-PIN (MUSCLE pin, QUOTA_VOCAB_PIN@2): POOL == QUOTA_POOL == FALLBACK_TRIO
-// == the single MUSCLE link 'opencode-go/hy4-flash-free'. No 3-tail, no
+// == the single MUSCLE link 'opencode-go/beam-free'. No 3-tail, no
 // round-robin. A 429/provider-error on it → resolveNextFreeLink returns null →
 // stop + escalate; never substitute another free model, never auto-paid, never
 // silently downgrade quality. DENYLIST muse-spark-1.3 must match QUOTA_DENYLIST.
@@ -1995,11 +1995,11 @@ export const recordHostEvidence = async (event, root) => {
 // stricter SECRET_VALUE_RES + isSecretKey key-name guard. Patterns intentionally
 // differ (best-effort, not a guarantee); do not merge.
 export const QUOTA_VOCAB_PIN = '2';
-export const POOL = Object.freeze(['opencode-go/hy4-flash-free']);
+export const POOL = Object.freeze(['opencode-go/beam-free']);
 export const FALLBACK = null; // dynamic via resolveFallback(sessionModel, account); no hardcoded model
 export const QUOTA_FALLBACK = FALLBACK; // alias kept in sync with scripts/research/phase.mjs (null, no hardcoded model)
 export const ACCOUNTS = Object.freeze(['console-openrouter', 'console-openrouter2', 'opencode-go']);
-// Denylist normalization (HIGH audit): strip :variant and trailing
+// Denylist normalization (HIGH audit): strip #variant, :variant, and trailing
 // -free/-contributor before the exact base compare so suffixed paid IDs
 // (*-free/*-contributor) cannot bypass. Only -free/-contributor are
 // stripped; other suffixes (-pro/-flash/...) stay in the base and fail
@@ -2009,7 +2009,7 @@ export const ACCOUNTS = Object.freeze(['console-openrouter', 'console-openrouter
 // prefix). Resolver returns identity only; caller checks cost/cap — a
 // paid session model is allowed ONLY with cap+ask (cap enforced at
 // dispatch, not here).
-// MUSCLE pin: POOL is a single link (opencode-go/hy4-flash-free). On
+// MUSCLE pin: POOL is a single link (opencode-go/beam-free). On
 // 429/provider-error resolveNextFreeLink returns null → stop + escalate;
 // never substitute another free model, never auto-paid.
 // TTL/staleness (LOW): free discovery is cached for discovery only,
@@ -2099,7 +2099,7 @@ export const isDeniedModel = (id) => {
   if (typeof id !== 'string' || !id) return false;
   const bare = (id.slice(id.lastIndexOf('/') + 1) || '').toLowerCase();
   if (bare.includes('gpt-oss')) return true;
-  const normalized = bare.split(':')[0].replace(/(-(free|contributor))+$/, '');
+  const normalized = bare.split('#')[0].split(':')[0].replace(/(-(free|contributor))+$/, '');
   return DENYLIST.some((d) => d.toLowerCase() === normalized);
 };
 
@@ -2651,22 +2651,27 @@ export const recordCooldownOnFailure = (event, root) => {
     }
     const input = event.input && typeof event.input === 'object' ? event.input : {};
     const result = event.result && typeof event.result === 'object' ? event.result : {};
-    const model = event.model ?? input.model ?? result.model ?? event.modelId ?? input.modelId ?? null;
-    const account = event.account ?? input.account ?? result.account ?? (typeof model === 'string' ? model.slice(0, model.indexOf('/')) : null);
-    const effort = event.effort ?? input.effort ?? result.effort ?? 'medium';
-    const thinking = event.thinking ?? input.thinking ?? result.thinking ?? null;
-    if (typeof model === 'string' && model && (isSecretLike(model) || isDeniedModel(model))) return { handled: false };
+    const rawModel = event.model ?? input.model ?? result.model ?? event.modelId ?? input.modelId ?? null;
+    const rawStr = typeof rawModel === 'string' ? rawModel.trim() : '';
+    const hashIdx = rawStr.indexOf('#');
+    const bareModel = hashIdx > 0 ? rawStr.slice(0, hashIdx) : rawStr;
+    const variant = hashIdx > 0 ? rawStr.slice(hashIdx + 1).trim() : '';
+    const account = event.account ?? input.account ?? result.account ?? (bareModel.includes('/') ? bareModel.slice(0, bareModel.indexOf('/')) : null);
+    if (rawStr && (isSecretLike(rawStr) || isDeniedModel(rawStr) || isDeniedModel(bareModel))) return { handled: false };
     // Validate model when present: unsafe non-pool ids are still recorded
-    // only if they pass the safe gate; otherwise record account-only row.
+    // only if they pass the safe gate; otherwise refuse.
     let safeModel = null;
-    if (typeof model === 'string' && model.trim() !== '') {
+    if (bareModel !== '') {
       try {
-        if (isSafeModel(model)) safeModel = model;
+        if (isSafeModel(bareModel)) safeModel = bareModel;
         else return { handled: false };
       } catch {
         return { handled: false };
       }
     }
+    const defaultEffort = variant || (safeModel === 'opencode-go/beam-free' ? 'max' : 'medium');
+    const effort = event.effort ?? input.effort ?? result.effort ?? defaultEffort;
+    const thinking = event.thinking ?? input.thinking ?? result.thinking ?? null;
     let safeAccount = null;
     if (typeof account === 'string' && account.trim() !== '') {
       const a = account.trim();
@@ -3215,6 +3220,220 @@ export const buildLivePool = (input) => {
     return out;
   } catch {
     return [];
+  }
+};
+
+// --- Cheap probe gate (FAIL-closed on unproven cost 0/0, tool_call, or caps) --
+const _probeCostZero = (entry) => {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+  if (entry.paid === true) return false;
+  const minP = entry.min_price ?? entry.minPrice;
+  if (minP === -1 || minP === '-1') return false;
+  let checked = false;
+  if (entry.price !== undefined) {
+    if (!_liveIsZero(entry.price)) return false;
+    checked = true;
+  }
+  if (entry.cost !== undefined) {
+    if (typeof entry.cost === 'number' || typeof entry.cost === 'string') {
+      if (!_liveIsZero(entry.cost)) return false;
+      checked = true;
+    } else if (entry.cost && typeof entry.cost === 'object' && !Array.isArray(entry.cost)) {
+      const inC = entry.cost.inputCost ?? entry.cost.input ?? entry.cost.prompt;
+      const outC = entry.cost.outputCost ?? entry.cost.output ?? entry.cost.completion;
+      const totC = entry.cost.total ?? entry.cost.value;
+      if (inC !== undefined || outC !== undefined) {
+        if (!_liveIsZero(inC) || !_liveIsZero(outC)) return false;
+        if (totC !== undefined && !_liveIsZero(totC)) return false;
+        checked = true;
+      } else if (totC !== undefined) {
+        if (!_liveIsZero(totC)) return false;
+        checked = true;
+      } else {
+        return false;
+      }
+    } else {
+      return false;
+    }
+  }
+  if (entry.pricing && typeof entry.pricing === 'object' && !Array.isArray(entry.pricing)) {
+    const p = entry.pricing.prompt ?? entry.pricing.promptPrice ?? entry.pricing.input;
+    const c = entry.pricing.completion ?? entry.pricing.completionPrice ?? entry.pricing.output;
+    if (!_liveIsZero(p)) return false;
+    if (c !== undefined && !_liveIsZero(c)) return false;
+    checked = true;
+  }
+  if (entry.promptCost !== undefined || entry.completionCost !== undefined) {
+    if (!_liveIsZero(entry.promptCost) || !_liveIsZero(entry.completionCost)) return false;
+    checked = true;
+  }
+  if (entry.inputCost !== undefined || entry.outputCost !== undefined) {
+    if (!_liveIsZero(entry.inputCost) || !_liveIsZero(entry.outputCost)) return false;
+    checked = true;
+  }
+  return checked;
+};
+
+const _isProbeToolToken = (v) => typeof v === 'string' && /^(?:tool[-_\s]?calls?|tool[-_\s]?calling|tools)$/i.test(v.trim());
+
+const _probeHasToolCall = (entry) => {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+  if (entry.tool_call === false || entry.toolCall === false || entry.tools === false) return false;
+  if (entry.capabilities && !Array.isArray(entry.capabilities) && typeof entry.capabilities === 'object') {
+    if (entry.capabilities.tool_call === false || entry.capabilities.tools === false) return false;
+  }
+  for (const k of ['tool_call', 'toolCall', 'tool_calls', 'toolCalls', 'toolCalling', 'supportsToolCall', 'tools', 'hasTools', 'supportsTools']) {
+    if (entry[k] === true) return true;
+  }
+  for (const field of [entry.capabilities, entry.caps, entry.tools]) {
+    if (Array.isArray(field) && field.some(_isProbeToolToken)) return true;
+    if (field && typeof field === 'object' && !Array.isArray(field)) {
+      if (field.tool_call === true || field.toolCall === true || field.tools === true) return true;
+    }
+  }
+  const params = entry.supported_parameters ?? entry.supportedParameters ?? entry.parameters;
+  if (Array.isArray(params) && params.some(_isProbeToolToken)) return true;
+  return false;
+};
+
+const _probeHasCaps = (entry) => {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+  if (entry.text === false || entry.textOutput === false || entry.outputText === false || entry.supportsText === false) return false;
+  if (entry.capabilities && !Array.isArray(entry.capabilities) && entry.capabilities.text === false) return false;
+  if (entry.caps && !Array.isArray(entry.caps) && entry.caps.text === false) return false;
+  const outMods = entry.architecture?.output_modalities ?? entry.architecture?.outputModalities ?? entry.modalities?.output ?? entry.modalities?.outputModalities;
+  if (Array.isArray(outMods) && !outMods.includes('text')) return false;
+  if (entry.text === true || entry.textOutput === true || entry.outputText === true || entry.supportsText === true) return true;
+  if (Array.isArray(entry.text) && entry.text.includes('text')) return true;
+  if (Array.isArray(outMods) && outMods.includes('text')) return true;
+  for (const field of [entry.capabilities, entry.caps]) {
+    if (Array.isArray(field) && field.length > 0) return true;
+    if (field && typeof field === 'object' && !Array.isArray(field) && Object.values(field).some((v) => v === true)) return true;
+  }
+  return false;
+};
+
+const _probeCheckCompletion = (completion, requireCompletion) => {
+  if (completion === undefined || completion === null) {
+    return requireCompletion === true ? { ok: false, reason: 'probe-completion-unproven' } : { ok: true };
+  }
+  if (typeof completion !== 'object' || Array.isArray(completion)) return { ok: false, reason: 'probe-failed' };
+  if (completion.paid === true || (typeof completion.cost === 'number' && completion.cost > 0)) {
+    return { ok: false, reason: 'probe-paid-forbidden' };
+  }
+  if (completion.ok === false || completion.status === 429 || completion.error) {
+    return { ok: false, reason: 'probe-failed' };
+  }
+  return { ok: true };
+};
+
+const _extractProbeEntries = (input) => {
+  if (Array.isArray(input)) return input;
+  if (!input || typeof input !== 'object') return [];
+  const out = [];
+  if (input.id || input.model || input.name) out.push(input);
+  for (const key of ['models', 'data', 'catalog', 'modelsDev', 'openRouterModels', 'consoleModels']) {
+    if (Array.isArray(input[key])) out.push(...input[key]);
+  }
+  return out;
+};
+
+export const probePinnedModel = (input, opts = {}) => {
+  const options = opts && typeof opts === 'object' && !Array.isArray(opts) ? opts : {};
+  const rawTarget = typeof options.targetId === 'string' && options.targetId.trim() !== ''
+    ? options.targetId.trim()
+    : (typeof options.pinnedId === 'string' && options.pinnedId.trim() !== '' ? options.pinnedId.trim() : POOL[0]);
+  const targetBare = String(rawTarget || '').split('#')[0];
+  const failProbe = (reason) => ({ ok: false, allowed: false, id: targetBare, reason, costZero: false, toolCall: false, capsProven: false });
+  try {
+    if (!targetBare || isSecretLike(targetBare) || isDeniedModel(targetBare) || POOL.indexOf(targetBare) === -1) {
+      return failProbe('probe-target-denied');
+    }
+    const entries = _extractProbeEntries(input);
+    const matches = entries.filter((e) => {
+      if (!e || typeof e !== 'object' || Array.isArray(e)) return false;
+      const eid = e.id ?? e.model ?? e.name;
+      return typeof eid === 'string' && eid.trim().split('#')[0] === targetBare;
+    });
+    if (!matches.length) return failProbe('probe-model-missing');
+    const nowMs = typeof options.now === 'number' && Number.isFinite(options.now) ? options.now : Date.now();
+    let bestReason = 'probe-unproven';
+    for (const entry of matches) {
+      const eid = String(entry.id ?? entry.model ?? entry.name ?? '').trim();
+      if (entry.secret === true || isSecretLike(eid) || isDeniedModel(eid)) {
+        bestReason = 'probe-model-denied';
+        continue;
+      }
+      if (entry.expired === true) {
+        bestReason = 'probe-model-expired';
+        continue;
+      }
+      const exp = entry.expiresAt ?? entry.expires_at ?? entry.expiry;
+      if (exp !== undefined && exp !== null && exp !== '' && typeof exp !== 'boolean') {
+        const expMs = typeof exp === 'number' ? exp : (exp instanceof Date ? exp.getTime() : Date.parse(String(exp)));
+        if (!Number.isFinite(expMs) || expMs <= nowMs) {
+          bestReason = 'probe-model-expired';
+          continue;
+        }
+      }
+      const costZero = _probeCostZero(entry);
+      if (!costZero) { bestReason = 'probe-cost-unproven'; continue; }
+      const toolCall = _probeHasToolCall(entry);
+      if (!toolCall) { bestReason = 'probe-tool_call-unproven'; continue; }
+      const capsProven = _probeHasCaps(entry);
+      if (!capsProven) { bestReason = 'probe-caps-unproven'; continue; }
+      const comp = _probeCheckCompletion(options.completion ?? options.probe ?? input?.completion, options.requireCompletion);
+      if (!comp.ok) return failProbe(comp.reason);
+      return { ok: true, allowed: true, id: targetBare, reason: 'ok', costZero: true, toolCall: true, capsProven: true };
+    }
+    return failProbe(bestReason);
+  } catch {
+    return failProbe('probe-error');
+  }
+};
+
+export const assertPinnedModelProbe = (input, opts = {}) => {
+  const res = probePinnedModel(input, opts);
+  if (!res.ok) {
+    throw new Error(`[sdlc-lean] probe gate failed (${res.id || 'unknown'}): ${res.reason}`);
+  }
+  return res;
+};
+
+export const runCheapProbeGate = async (fetchFn = fetch, opts = {}) => {
+  const options = opts && typeof opts === 'object' && !Array.isArray(opts) ? opts : {};
+  const targetBare = String(options.targetId ?? options.pinnedId ?? POOL[0]).split('#')[0];
+  const failProbe = (reason) => ({ ok: false, allowed: false, id: targetBare, reason, costZero: false, toolCall: false, capsProven: false });
+  if (typeof fetchFn !== 'function') return failProbe('probe-fetch-missing');
+  try {
+    const entries = [];
+    const safeJson = async (url) => {
+      try { return await _liveJson(fetchFn, url); } catch { return null; }
+    };
+    const [md, or] = await Promise.all([
+      safeJson('https://models.dev/api.json'),
+      safeJson('https://openrouter.ai/api/v1/models'),
+    ]);
+    if (md && typeof md === 'object') {
+      const mdList = Array.isArray(md) ? md : (Array.isArray(md.data) ? md.data : Object.entries(md).map(([id, v]) => ({ id, ...(v && typeof v === 'object' ? v : {}) })));
+      for (const e of mdList) if (e && typeof e === 'object') entries.push(e);
+    }
+    if (or && typeof or === 'object') {
+      const orList = Array.isArray(or) ? or : (Array.isArray(or.data) ? or.data : []);
+      for (const e of orList) if (e && typeof e === 'object') entries.push(e);
+    }
+    const catalogRes = probePinnedModel(entries, { ...options, completion: undefined, requireCompletion: false });
+    if (!catalogRes.ok) return catalogRes;
+    if (typeof options.completionProbe === 'function') {
+      const compRes = await options.completionProbe({ model: catalogRes.id, max_tokens: 1, paid: PAID_PROBE_ALLOWED });
+      const check = _probeCheckCompletion(compRes, true);
+      if (!check.ok) return failProbe(check.reason);
+      return { ...catalogRes, completionChecked: true };
+    }
+    if (options.requireCompletion === true) return failProbe('probe-completion-unproven');
+    return catalogRes;
+  } catch {
+    return failProbe('probe-error');
   }
 };
 

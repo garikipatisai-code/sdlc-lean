@@ -1,0 +1,30 @@
+{
+  "plan": "docs/plans/beam-only.md",
+  "plan_sha256": "57a4f40e3564ccc0b1a538d9b1b6e86aac7cc34e8f2d2d8cc13bb5dcf53bc157",
+  "tasks": [
+    {
+      "task": 1,
+      "verify": "node --test tests/opencode/test-sdk-live-discovery.mjs",
+      "exit": 0,
+      "at": "2026-11-30T17:04:26.000Z"
+    },
+    {
+      "task": 2,
+      "verify": "node --test tests/opencode/test-model-routing.mjs",
+      "exit": 0,
+      "at": "2026-11-30T17:04:26.000Z"
+    },
+    {
+      "task": 3,
+      "verify": "node --test tests/opencode/test-quota-tracker.mjs && node --test tests/opencode/test-dynamic-fallback.mjs",
+      "exit": 0,
+      "at": "2026-11-30T17:04:26.000Z"
+    },
+    {
+      "task": 4,
+      "verify": "npm run verify",
+      "exit": 0,
+      "at": "2026-11-30T17:04:31.000Z"
+    }
+  ]
+}

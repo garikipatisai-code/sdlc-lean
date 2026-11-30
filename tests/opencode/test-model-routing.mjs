@@ -23,7 +23,7 @@ const BRAIN_ROLES = [
 
 const MUSCLE_ROLES = ['explorer (maps)', 'implementer', 'test-writer'];
 
-const FREE_IDS = ['crouton', 'beam-free', 'iceman', 'super-vl-free', 'super-vl:free', 'muse-spark', 'muse-spark-1.3', 'muse-spark-1.3-contributor'];
+const FREE_IDS = ['crouton', 'beam-free', 'hy4-flash-free', 'iceman', 'super-vl-free', 'super-vl:free', 'muse-spark', 'muse-spark-1.3', 'muse-spark-1.3-contributor'];
 
 test('orchestrator.md: unpinned (no model: in frontmatter)', () => {
   const fm = doc.match(/^---\r?\n([\s\S]*?)\r?\n---/);
@@ -71,13 +71,13 @@ test('MUSCLE tier declared free-first with cap fallback', () => {
   assert.match(doc, /cap \+ ask-to-extend/);
 });
 
-test('MUSCLE rows pin opencode-go/hy4-flash-free#high with BRAIN fallback only', () => {
+test('MUSCLE rows pin opencode-go/beam-free#max with BRAIN fallback only', () => {
   const section = doc.slice(doc.indexOf('## Model routing table'));
   const muscleRows = section.split('\n').filter((l) => /\|\s*MUSCLE\s*\|/.test(l));
   assert.ok(muscleRows.length >= MUSCLE_ROLES.length, 'MUSCLE rows present');
-  const banned = ['super-vl', 'inkling', 'north-mini-code', 'particle', 'flint', 'beam-free', 'iceman', 'longcat', 'crouton'];
+  const banned = ['super-vl', 'inkling', 'north-mini-code', 'particle', 'flint', 'hy4-flash-free', 'hy4', 'iceman', 'longcat', 'crouton'];
   for (const row of muscleRows) {
-    assert.match(row, /opencode-go\/hy4-flash-free#high/, `MUSCLE row must pin the single free link: ${row}`);
+    assert.match(row, /opencode-go\/beam-free#max/, `MUSCLE row must pin the single free link: ${row}`);
     assert.match(row, /BRAIN \(orchestrator's own model\)/, `MUSCLE row must fall back to BRAIN only: ${row}`);
     for (const bad of banned) {
       assert.ok(!row.toLowerCase().includes(bad.toLowerCase()), `MUSCLE row must not mention "${bad}": ${row}`);
@@ -85,13 +85,17 @@ test('MUSCLE rows pin opencode-go/hy4-flash-free#high with BRAIN fallback only',
   }
 });
 
-test('researcher/planner/reviewer never on crouton/beam/iceman/super-vl-free', () => {
+test('orchestrator.md drops all hy4 references', () => {
+  assert.doesNotMatch(doc, /hy4/i, 'orchestrator.md must drop all hy4 references');
+});
+
+test('researcher/planner/reviewer never on crouton/beam/hy4/iceman/super-vl-free', () => {
   const section = doc.slice(doc.indexOf('## Model routing table'));
   const lines = section.split('\n');
   for (const role of ['researcher (synthesis)', 'planner', 'code-reviewer', 'security-reviewer']) {
     const row = lines.find((l) => l.trim().startsWith(`| ${role} |`));
     assert.ok(row, `${role} row present`);
-    for (const bad of ['crouton', 'beam-free', 'iceman', 'super-vl-free', 'super-vl:free', 'muse-spark', 'muse-spark-1.3', 'muse-spark-1.3-contributor']) {
+    for (const bad of ['crouton', 'beam-free', 'hy4-flash-free', 'iceman', 'super-vl-free', 'super-vl:free', 'muse-spark', 'muse-spark-1.3', 'muse-spark-1.3-contributor']) {
       assert.ok(
         !row.toLowerCase().includes(bad),
         `${role} must not be dispatched on ${bad}`,

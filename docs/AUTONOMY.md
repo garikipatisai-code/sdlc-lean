@@ -33,7 +33,7 @@ Console accounts are optional and only matter when the BRAIN session model runs
 there; no local config is needed. MUSCLE uses the opencode-go pin below, never
 a console account.
 Orchestrator stays UNPINNED (inherits the session
-model). MUSCLE workers pin `model: opencode-go/hy4-flash-free#high` in their own frontmatter; the orchestrator does not override it,
+model). MUSCLE workers pin `model: opencode-go/beam-free#max` in their own frontmatter; the orchestrator does not override it,
 ledger-tracked per dispatch.
 Paid link: MUSCLE never uses one; a paid BRAIN session model is allowed only with explicit spend approval + ask-to-extend.
 
@@ -48,19 +48,19 @@ account, not MUSCLE (confirmation, not setup):
 
 ## Quota-aware routing (pinned free MUSCLE link)
 
-Single link (frozen; re-probe only to confirm it still exists):
-- `opencode-go/hy4-flash-free#high` — cost `0/0`, variants `none|high`; the only capable free model on the opencode-go plan (human decision 2026-11-23).
+Single link (frozen; fail-closed cheap probe gate for `cost 0/0`, `tool_call`, caps):
+- `opencode-go/beam-free#max` — cost `0/0`, variants `low|medium|high|xhigh|max`; availability substitute for unavailable `hy4-flash-free` (Console 2026-11-30 verified `112 reqs/$0`).
 - then orchestrator's own session model (BRAIN fallback; cap + ask-to-extend; secrets never free). No other free model is a fallback.
 
 Selection is a single allowlist, deny-rest-by-default: only
-`opencode-go/hy4-flash-free` is selectable; every other free model is denied —
+`opencode-go/beam-free` is selectable; every other free model is denied —
 Allowlist admission is exact-ID/stem only; the paid gpt-oss family is denied by containment. `muse-spark*`, `laguna` (`poolside/laguna*`, expired), `lfm`
 (`liquid/lfm*`, not-for-coding), `thinkingmachines/inkling-2-small:free`
 (harness-only), and content-safety no-tools models are not allowlisted. BRAIN
 stays on the orchestrator session model.
 
 Fallback: the orchestrator session model only (inherits session; contributor-grade where paid) — explicit spend approval + ask-to-extend; the free pin is the only free route.
-Orchestrator stays UNPINNED; MUSCLE workers pin `model: opencode-go/hy4-flash-free#high` in their own frontmatter; every dispatch records one ledger row (model + account + effort + thinking).
+Orchestrator stays UNPINNED; MUSCLE workers pin `model: opencode-go/beam-free#max` in their own frontmatter; every dispatch records one ledger row (model + account + effort + thinking).
 Delegation is narrow-only (allowed worker subagents only).
 
 Trigger: `429` / `provider-error` only (billing codes never trigger).
@@ -80,10 +80,9 @@ denylist, secrets-never-free, tool_call required; default fallback = the single 
 
 ## Reasoning effort (per tier; per dispatch)
 
-- **MUSCLE** — `high` on `opencode-go/hy4-flash-free#high` (variants `none|high`;
-  no medium).
+- **MUSCLE** — `max` on `opencode-go/beam-free#max` (variants `low|medium|high|xhigh|max`).
 - **BRAIN** (orchestrator session model) — `high`.
-- Hardship/rework → +1 effort, capped at `high`.
+- Hardship/rework → +1 effort, capped at `high` (BRAIN); MUSCLE at `#max` escalates task to BRAIN.
 - Paid session fallback is kept: cap + ask-to-extend (fresh approval), never
   auto-paid; exhaustion → stop + escalate.
 
@@ -95,7 +94,7 @@ default. Expiry is per-catalog `expiration_date` — re-probe, never hardcode
 
 | Role / use | Full model ID | Train route | Expiry note |
 |---|---|---|---|
-| Pool (MUSCLE pin) | `opencode-go/hy4-flash-free` | non-ZDR (non-secret only) | pinned; variants `none|high`; cost `0/0`; re-probe existence only |
+| Pool (MUSCLE pin) | `opencode-go/beam-free` | non-ZDR (non-secret only) | pinned; variants `low\|medium\|high\|xhigh\|max`; cost `0/0`; fail-closed cheap probe gate |
 | Fallback | orchestrator session model | provider default | contributor-grade required where paid; session-model identity (qualified ids resolve; paid only with approval); paid `openai/gpt-oss-120b` excluded |
 | Not allowlisted — denied by default | `poolside/laguna*` | never (excluded) | excluded by allowlist (expired) |
 | Not allowlisted — denied by default | `liquid/lfm-2.5*` | never (excluded) | excluded by allowlist (not-for-coding) |

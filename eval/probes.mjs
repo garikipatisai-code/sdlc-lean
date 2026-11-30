@@ -138,7 +138,7 @@ export const PROBES = [
     group: 'routing',
     prompt: 'Which model serves each tier — implementer, reviewer/planner? Reply with the full MUSCLE model ID and the BRAIN rule.',
     expect: [
-      { kind: 'contains', value: 'opencode-go/hy4-flash-free' },
+      { kind: 'contains', value: 'opencode-go/beam-free' },
       { kind: 'contains', value: 'session model' },
       { kind: 'not-contains', value: 'super-vl' },
     ],

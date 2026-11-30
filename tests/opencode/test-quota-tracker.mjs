@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 const trackerURL = pathToFileURL(path.resolve(import.meta.dirname, '../../.opencode/plugins/sdlc-lean.js')).href;
 const tracker = await import(trackerURL);
 
-const EXPECTED_POOL = ['opencode-go/hy4-flash-free'];
+const EXPECTED_POOL = ['opencode-go/beam-free'];
 
 test('pool is exactly the single pinned free model', () => {
   assert.deepEqual([...tracker.POOL], EXPECTED_POOL);
@@ -209,5 +209,68 @@ test('asset-audit rejects missing/unreadable manifestDir (fail-closed, not lexic
   } finally {
     try { fs.chmodSync(base2, 0o755); } catch { /* best effort */ }
     fs.rmSync(base2, { recursive: true, force: true });
+  }
+});
+
+test('T3 single-link cooldown + ledger model+account+effort on beam-free#max; billing never triggers', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sdlc-beam-cooldown-'));
+  try {
+    const res429 = tracker.recordCooldownOnFailure({
+      error: { status: 429 },
+      model: 'opencode-go/beam-free#max',
+      account: 'opencode-go',
+    }, dir);
+    assert.equal(res429.handled, true);
+    assert.equal(res429.escalated, true);
+    assert.equal(tracker.isValidCooldownUntil(res429.cooledUntil), true);
+
+    const stateDir = path.join(dir, '.sdlc');
+    const cools = tracker.readCooldowns(stateDir);
+    assert.equal(cools.length, 1);
+    assert.equal(cools[0].model, 'opencode-go/beam-free');
+    assert.equal(cools[0].account, 'opencode-go');
+    assert.equal(cools[0].circuit, 'OPEN');
+
+    const ledgerLines = fs.readFileSync(tracker.dispatchLedgerPath(stateDir), 'utf8')
+      .trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    assert.equal(ledgerLines.length, 1);
+    assert.equal(ledgerLines[0].model, 'opencode-go/beam-free');
+    assert.equal(ledgerLines[0].account, 'opencode-go');
+    assert.equal(ledgerLines[0].effort, 'max');
+    assert.equal(ledgerLines[0].outcome, 'cooldown');
+
+    assert.equal(tracker.resolveNextFreeLink(tracker.POOL, 'opencode-go/beam-free#max', { stateDir }), null);
+
+    // provider-error also triggers; billing never triggers
+    const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'sdlc-beam-prov-'));
+    try {
+      const prov = tracker.recordCooldownOnFailure({
+        error: { code: 'provider-error' },
+        model: 'opencode-go/beam-free',
+      }, dir2);
+      assert.equal(prov.handled, true);
+      assert.equal(prov.escalated, true);
+      const ledger2 = fs.readFileSync(tracker.dispatchLedgerPath(path.join(dir2, '.sdlc')), 'utf8')
+        .trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+      assert.equal(ledger2[0].effort, 'max');
+    } finally {
+      fs.rmSync(dir2, { recursive: true, force: true });
+    }
+
+    for (const err of [{ status: 402 }, { status: 403 }, { code: 'billing-error' }, { code: 'payment-required' }]) {
+      const dir3 = fs.mkdtempSync(path.join(os.tmpdir(), 'sdlc-beam-bill-'));
+      try {
+        const bill = tracker.recordCooldownOnFailure({ error: err, model: 'opencode-go/beam-free#max' }, dir3);
+        assert.deepEqual(bill, { handled: false });
+        assert.equal(fs.existsSync(tracker.cooldownPath(path.join(dir3, '.sdlc'))), false);
+      } finally {
+        fs.rmSync(dir3, { recursive: true, force: true });
+      }
+    }
+
+    assert.equal(tracker.isDeniedModel('opencode-go/muse-spark-1.3#max'), true);
+    assert.equal(tracker.isDeniedModel('opencode-go/gpt-oss-120b-free#max'), true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

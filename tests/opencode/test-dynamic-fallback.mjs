@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 const pluginURL = pathToFileURL(path.resolve(import.meta.dirname, '../../.opencode/plugins/sdlc-lean.js')).href;
 const p = await import(pluginURL);
 
-const POOL = ['opencode-go/hy4-flash-free'];
+const POOL = ['opencode-go/beam-free'];
 
 test('dynamic fallback exports exist and FALLBACK is null', () => {
   assert.equal(p.FALLBACK, null);
@@ -119,13 +119,18 @@ test('account prefix gpt-oss does not deny bare beam-free', () => {
   assert.equal(p.isSafeModel('opencode-go/beam-free'), true);
 });
 
-test('single-link pin: 429 on the pinned variant returns null (no self-hop)', () => {
-  assert.deepEqual([...p.POOL], ['opencode-go/hy4-flash-free']);
-  assert.equal(p.resolveNextFreeLink(p.POOL, 'opencode-go/hy4-flash-free'), null);
-  assert.equal(p.resolveNextFreeLink(p.POOL, 'opencode-go/hy4-flash-free#high'), null);
-  const hop = p.onWorkerQuotaError(p.POOL, 'opencode-go/hy4-flash-free#high', { err: { status: 429 } });
+test('single-link pin: 429/provider-error on the pinned variant returns null + escalates; billing never triggers', () => {
+  assert.deepEqual([...p.POOL], ['opencode-go/beam-free']);
+  assert.equal(p.resolveNextFreeLink(p.POOL, 'opencode-go/beam-free'), null);
+  assert.equal(p.resolveNextFreeLink(p.POOL, 'opencode-go/beam-free#max'), null);
+  const hop = p.onWorkerQuotaError(p.POOL, 'opencode-go/beam-free#max', { err: { status: 429 } });
   assert.equal(hop.nextLink, null);
   assert.equal(hop.escalated, true);
+  const hopProv = p.onWorkerQuotaError(p.POOL, 'opencode-go/beam-free#max', { err: { code: 'provider-error' } });
+  assert.equal(hopProv.nextLink, null);
+  assert.equal(hopProv.escalated, true);
+  const hopBill = p.onWorkerQuotaError(p.POOL, 'opencode-go/beam-free#max', { err: { status: 402 } });
+  assert.deepEqual(hopBill, { nextLink: null, cooledUntil: null, escalated: false });
 });
 
 test('variant-aware cooling: bare-id cooldown skips the #variant entry', () => {

@@ -31,7 +31,7 @@ const UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 // (intentional duplication: V1/V2 compat + drift risk accepted over shared-module
 // coupling). No shared import (zero-dep). Tests pin all three copies.
 // CROSS-PIN (MUSCLE pin, QUOTA_VOCAB_PIN@2): QUOTA_POOL == POOL == FALLBACK_TRIO
-// == the single MUSCLE link 'opencode-go/hy4-flash-free'. QUOTA_DENYLIST == DENYLIST
+// == the single MUSCLE link 'opencode-go/beam-free'. QUOTA_DENYLIST == DENYLIST
 // (muse-spark-1.3 in sync). No 3-tail, no round-robin. A 429/provider-error on
 // the link → resolveNextFreeQuotaLink returns null → stop + escalate; never
 // substitute another free model, never auto-paid, never silently downgrade.
@@ -39,7 +39,7 @@ const UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 // heuristic (SECRET_VALUE_RES + isSecretKey). Patterns intentionally differ
 // (best-effort, not a guarantee); do not merge.
 export const QUOTA_VOCAB_PIN = '2';
-export const QUOTA_POOL = Object.freeze(['opencode-go/hy4-flash-free']);
+export const QUOTA_POOL = Object.freeze(['opencode-go/beam-free']);
 export const QUOTA_FALLBACK = null; // dynamic via resolveQuotaFallback(sessionModel, account); no hardcoded model
 export const QUOTA_ALLOWED_MODELS = Object.freeze([...QUOTA_POOL]);
 export const QUOTA_ALLOWED_ACCOUNTS = Object.freeze([
@@ -182,6 +182,10 @@ const validateDispatch = (dispatch, phaseId) => {
   requireString(dispatch.description, 'dispatch.description');
   if (dispatch.model !== undefined) validateQuotaModel(dispatch.model, 'dispatch.model');
   if (dispatch.account !== undefined) validateQuotaAccount(dispatch.account, 'dispatch.account');
+  if (dispatch.effort !== undefined) {
+    requireString(dispatch.effort, 'dispatch.effort');
+    assertNoSecrets(dispatch.effort, 'dispatch.effort');
+  }
   if (!DISPATCH_STATUSES.includes(dispatch.status)) {
     reject('invalid-ledger', `dispatch ${dispatch.attemptId} has an unknown status`);
   }
@@ -671,7 +675,7 @@ export function closePhase(ledger, {
  * @returns {{attemptId: string, actionId: string, phaseId: string, retryOf: string|null}}
  */
 export function beginDispatch(ledger, {
-  actionId, description, attemptId, authorization, model, account, usage, now,
+  actionId, description, attemptId, authorization, model, account, effort, usage, now,
 } = {}) {
   assertLedgerLoaded(ledger);
   validateLedger(ledger);
@@ -683,6 +687,10 @@ export function beginDispatch(ledger, {
   assertNoSecrets(description, 'dispatch.description');
   if (model !== undefined) validateQuotaModel(model, 'dispatch.model');
   if (account !== undefined) validateQuotaAccount(account, 'dispatch.account');
+  if (effort !== undefined) {
+    requireString(effort, 'dispatch.effort');
+    assertNoSecrets(effort, 'dispatch.effort');
+  }
   if (usage !== undefined && usage !== null) validateUsage(usage, 'usage delta');
 
   const gate = launchGate(ledger, phase, clock, undefined);
@@ -727,6 +735,7 @@ export function beginDispatch(ledger, {
   };
   if (model !== undefined) record.model = model;
   if (account !== undefined) record.account = account;
+  if (effort !== undefined) record.effort = effort;
   if (retryOf !== null) {
     record.retryOf = retryOf;
     record.approval = retryApproval;
@@ -757,6 +766,7 @@ export function beginDispatch(ledger, {
     attemptId: id, actionId, phaseId: phase.phaseId, retryOf,
     ...(model !== undefined ? { model } : {}),
     ...(account !== undefined ? { account } : {}),
+    ...(effort !== undefined ? { effort } : {}),
   };
 }
 
@@ -1010,7 +1020,7 @@ export const isDeniedQuotaModel = (id) => {
   if (typeof id !== 'string' || !id) return false;
   const bare = (id.slice(id.lastIndexOf('/') + 1) || '').toLowerCase();
   if (bare.includes('gpt-oss')) return true;
-  const normalized = bare.split(':')[0].replace(/(-(free|contributor))+$/, '');
+  const normalized = bare.split('#')[0].split(':')[0].replace(/(-(free|contributor))+$/, '');
   return QUOTA_DENYLIST.some((d) => d.toLowerCase() === normalized);
 };
 
@@ -1570,21 +1580,26 @@ export const recordQuotaCooldownOnFailure = (event, root) => {
     if (!isQuotaErr(candidate) && !isQuotaErr(err)) return { handled: false };
     const input = event.input && typeof event.input === 'object' ? event.input : {};
     const result = event.result && typeof event.result === 'object' ? event.result : {};
-    const model = event.model ?? input.model ?? result.model ?? null;
+    const rawModel = event.model ?? input.model ?? result.model ?? null;
+    const rawStr = typeof rawModel === 'string' ? rawModel.trim() : '';
+    const hashIdx = rawStr.indexOf('#');
+    const bareModel = hashIdx > 0 ? rawStr.slice(0, hashIdx) : rawStr;
+    const variant = hashIdx > 0 ? rawStr.slice(hashIdx + 1).trim() : '';
     const account = event.account ?? input.account ?? result.account
-      ?? (typeof model === 'string' ? model.slice(0, model.indexOf('/')) : null);
-    const effort = event.effort ?? input.effort ?? result.effort ?? 'medium';
-    const thinking = event.thinking ?? input.thinking ?? result.thinking ?? null;
-    if (typeof model === 'string' && model && _quotaIsSecretLike(model)) return { handled: false };
+      ?? (bareModel.includes('/') ? bareModel.slice(0, bareModel.indexOf('/')) : null);
+    if (rawStr && (_quotaIsSecretLike(rawStr) || isDeniedQuotaModel(rawStr) || isDeniedQuotaModel(bareModel))) return { handled: false };
     let safeModel = null;
-    if (typeof model === 'string' && model.trim() !== '') {
+    if (bareModel !== '') {
       try {
-        if (isSafeQuotaModel(model)) safeModel = model;
+        if (isSafeQuotaModel(bareModel)) safeModel = bareModel;
         else return { handled: false };
       } catch {
         return { handled: false };
       }
     }
+    const defaultEffort = variant || (safeModel === 'opencode-go/beam-free' ? 'max' : 'medium');
+    const effort = event.effort ?? input.effort ?? result.effort ?? defaultEffort;
+    const thinking = event.thinking ?? input.thinking ?? result.thinking ?? null;
     let safeAccount = null;
     if (typeof account === 'string' && account.trim() !== '') {
       const a = account.trim();
@@ -1857,7 +1872,7 @@ export function advanceQuotaOn429(ledger, failedRef, options = {}) {
 }
 
 const HANDOFF_KEYS = ['schema', 'generatedAt', 'taskId', 'authorizationRef', 'phaseId', 'phaseStatus', 'deadlineUtc', 'observationAllowanceMs', 'limits', 'usage', 'cumulativeLimits', 'cumulativeUsage', 'completed', 'inFlight', 'uncertain', 'failed', 'reservations', 'nextAction', 'allowedActions', 'forbiddenActions', 'deviations', 'stopReason', 'stopStatus', 'phaseHistory', 'sourceIdentities'];
-const BRIEF_KEYS = ['phaseId', 'attemptId', 'actionId', 'description', 'status', 'startedAt', 'settledAt', 'reconciledAt', 'evidence', 'failure', 'retryOf', 'approval', 'model', 'account'];
+const BRIEF_KEYS = ['phaseId', 'attemptId', 'actionId', 'description', 'status', 'startedAt', 'settledAt', 'reconciledAt', 'evidence', 'failure', 'retryOf', 'approval', 'model', 'account', 'effort'];
 const PHASE_HISTORY_KEYS = ['phaseId', 'authorizationRef', 'status', 'openedAt', 'deadlineUtc', 'usage', 'closeout'];
 const PHASE_HISTORY_CLOSEOUT_KEYS = ['status', 'reason', 'at', 'evidence', 'unresolved'];
 
@@ -1871,6 +1886,10 @@ const validateBrief = (brief, field) => {
   requireString(brief.phaseId, `${field}.phaseId`);
   if (brief.model !== undefined) validateQuotaModel(brief.model, `${field}.model`);
   if (brief.account !== undefined) validateQuotaAccount(brief.account, `${field}.account`);
+  if (brief.effort !== undefined) {
+    requireString(brief.effort, `${field}.effort`);
+    assertNoSecrets(brief.effort, `${field}.effort`);
+  }
   if (!DISPATCH_STATUSES.includes(brief.status)) reject('invalid-handoff', `${field}.status is unknown`);
   parseUtc(brief.startedAt, `${field}.startedAt`);
   if (brief.settledAt !== null && brief.settledAt !== undefined) parseUtc(brief.settledAt, `${field}.settledAt`);
@@ -1988,6 +2007,7 @@ export function buildHandoff(ledger, input = {}) {
     approval: dispatch.approval ? structuredClone(dispatch.approval) : null,
     ...(dispatch.model !== undefined ? { model: dispatch.model } : {}),
     ...(dispatch.account !== undefined ? { account: dispatch.account } : {}),
+    ...(dispatch.effort !== undefined ? { effort: dispatch.effort } : {}),
   });
   const entries = ledger.phases.flatMap((p) => p.dispatches.map((d) => brief(d, p.phaseId)));
 
@@ -2393,3 +2413,218 @@ export const buildLiveQuotaPool = (input) => {
   }
 };
 export const buildLivePool = buildLiveQuotaPool;
+
+// --- Cheap probe-gate mirrors (FAIL-closed on unproven cost 0/0, tool_call, or caps) ---
+const _quotaProbeCostZero = (entry) => {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+  if (entry.paid === true) return false;
+  const minP = entry.min_price ?? entry.minPrice;
+  if (minP === -1 || minP === '-1') return false;
+  let checked = false;
+  if (entry.price !== undefined) {
+    if (!_quotaLiveIsZero(entry.price)) return false;
+    checked = true;
+  }
+  if (entry.cost !== undefined) {
+    if (typeof entry.cost === 'number' || typeof entry.cost === 'string') {
+      if (!_quotaLiveIsZero(entry.cost)) return false;
+      checked = true;
+    } else if (entry.cost && typeof entry.cost === 'object' && !Array.isArray(entry.cost)) {
+      const inC = entry.cost.inputCost ?? entry.cost.input ?? entry.cost.prompt;
+      const outC = entry.cost.outputCost ?? entry.cost.output ?? entry.cost.completion;
+      const totC = entry.cost.total ?? entry.cost.value;
+      if (inC !== undefined || outC !== undefined) {
+        if (!_quotaLiveIsZero(inC) || !_quotaLiveIsZero(outC)) return false;
+        if (totC !== undefined && !_quotaLiveIsZero(totC)) return false;
+        checked = true;
+      } else if (totC !== undefined) {
+        if (!_quotaLiveIsZero(totC)) return false;
+        checked = true;
+      } else {
+        return false;
+      }
+    } else {
+      return false;
+    }
+  }
+  if (entry.pricing && typeof entry.pricing === 'object' && !Array.isArray(entry.pricing)) {
+    const p = entry.pricing.prompt ?? entry.pricing.promptPrice ?? entry.pricing.input;
+    const c = entry.pricing.completion ?? entry.pricing.completionPrice ?? entry.pricing.output;
+    if (!_quotaLiveIsZero(p)) return false;
+    if (c !== undefined && !_quotaLiveIsZero(c)) return false;
+    checked = true;
+  }
+  if (entry.promptCost !== undefined || entry.completionCost !== undefined) {
+    if (!_quotaLiveIsZero(entry.promptCost) || !_quotaLiveIsZero(entry.completionCost)) return false;
+    checked = true;
+  }
+  if (entry.inputCost !== undefined || entry.outputCost !== undefined) {
+    if (!_quotaLiveIsZero(entry.inputCost) || !_quotaLiveIsZero(entry.outputCost)) return false;
+    checked = true;
+  }
+  return checked;
+};
+
+const _isQuotaProbeToolToken = (v) => typeof v === 'string' && /^(?:tool[-_\s]?calls?|tool[-_\s]?calling|tools)$/i.test(v.trim());
+
+const _quotaProbeHasToolCall = (entry) => {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+  if (entry.tool_call === false || entry.toolCall === false || entry.tools === false) return false;
+  if (entry.capabilities && !Array.isArray(entry.capabilities) && typeof entry.capabilities === 'object') {
+    if (entry.capabilities.tool_call === false || entry.capabilities.tools === false) return false;
+  }
+  for (const k of ['tool_call', 'toolCall', 'tool_calls', 'toolCalls', 'toolCalling', 'supportsToolCall', 'tools', 'hasTools', 'supportsTools']) {
+    if (entry[k] === true) return true;
+  }
+  for (const field of [entry.capabilities, entry.caps, entry.tools]) {
+    if (Array.isArray(field) && field.some(_isQuotaProbeToolToken)) return true;
+    if (field && typeof field === 'object' && !Array.isArray(field)) {
+      if (field.tool_call === true || field.toolCall === true || field.tools === true) return true;
+    }
+  }
+  const params = entry.supported_parameters ?? entry.supportedParameters ?? entry.parameters;
+  if (Array.isArray(params) && params.some(_isQuotaProbeToolToken)) return true;
+  return false;
+};
+
+const _quotaProbeHasCaps = (entry) => {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+  if (entry.text === false || entry.textOutput === false || entry.outputText === false || entry.supportsText === false) return false;
+  if (entry.capabilities && !Array.isArray(entry.capabilities) && entry.capabilities.text === false) return false;
+  if (entry.caps && !Array.isArray(entry.caps) && entry.caps.text === false) return false;
+  const outMods = entry.architecture?.output_modalities ?? entry.architecture?.outputModalities ?? entry.modalities?.output ?? entry.modalities?.outputModalities;
+  if (Array.isArray(outMods) && !outMods.includes('text')) return false;
+  if (entry.text === true || entry.textOutput === true || entry.outputText === true || entry.supportsText === true) return true;
+  if (Array.isArray(entry.text) && entry.text.includes('text')) return true;
+  if (Array.isArray(outMods) && outMods.includes('text')) return true;
+  for (const field of [entry.capabilities, entry.caps]) {
+    if (Array.isArray(field) && field.length > 0) return true;
+    if (field && typeof field === 'object' && !Array.isArray(field) && Object.values(field).some((v) => v === true)) return true;
+  }
+  return false;
+};
+
+const _quotaProbeCheckCompletion = (completion, requireCompletion) => {
+  if (completion === undefined || completion === null) {
+    return requireCompletion === true ? { ok: false, reason: 'probe-completion-unproven' } : { ok: true };
+  }
+  if (typeof completion !== 'object' || Array.isArray(completion)) return { ok: false, reason: 'probe-failed' };
+  if (completion.paid === true || (typeof completion.cost === 'number' && completion.cost > 0)) {
+    return { ok: false, reason: 'probe-paid-forbidden' };
+  }
+  if (completion.ok === false || completion.status === 429 || completion.error) {
+    return { ok: false, reason: 'probe-failed' };
+  }
+  return { ok: true };
+};
+
+const _extractQuotaProbeEntries = (input) => {
+  if (Array.isArray(input)) return input;
+  if (!input || typeof input !== 'object') return [];
+  const out = [];
+  if (input.id || input.model || input.name) out.push(input);
+  for (const key of ['models', 'data', 'catalog', 'modelsDev', 'openRouterModels', 'consoleModels']) {
+    if (Array.isArray(input[key])) out.push(...input[key]);
+  }
+  return out;
+};
+
+export const probeQuotaPinnedModel = (input, opts = {}) => {
+  const options = opts && typeof opts === 'object' && !Array.isArray(opts) ? opts : {};
+  const rawTarget = typeof options.targetId === 'string' && options.targetId.trim() !== ''
+    ? options.targetId.trim()
+    : (typeof options.pinnedId === 'string' && options.pinnedId.trim() !== '' ? options.pinnedId.trim() : QUOTA_POOL[0]);
+  const targetBare = String(rawTarget || '').split('#')[0];
+  const failProbe = (reason) => ({ ok: false, allowed: false, id: targetBare, reason, costZero: false, toolCall: false, capsProven: false });
+  try {
+    if (!targetBare || _quotaLiveIsSecretLike(targetBare) || isDeniedQuotaModel(targetBare) || !QUOTA_POOL.includes(targetBare)) {
+      return failProbe('probe-target-denied');
+    }
+    const entries = _extractQuotaProbeEntries(input);
+    const matches = entries.filter((e) => {
+      if (!e || typeof e !== 'object' || Array.isArray(e)) return false;
+      const eid = e.id ?? e.model ?? e.name;
+      return typeof eid === 'string' && eid.trim().split('#')[0] === targetBare;
+    });
+    if (!matches.length) return failProbe('probe-model-missing');
+    const nowMs = typeof options.now === 'number' && Number.isFinite(options.now) ? options.now : Date.now();
+    let bestReason = 'probe-unproven';
+    for (const entry of matches) {
+      const eid = String(entry.id ?? entry.model ?? entry.name ?? '').trim();
+      if (entry.secret === true || _quotaLiveIsSecretLike(eid) || isDeniedQuotaModel(eid)) {
+        bestReason = 'probe-model-denied';
+        continue;
+      }
+      if (entry.expired === true) {
+        bestReason = 'probe-model-expired';
+        continue;
+      }
+      const exp = entry.expiresAt ?? entry.expires_at ?? entry.expiry;
+      if (exp !== undefined && exp !== null && exp !== '' && typeof exp !== 'boolean') {
+        const expMs = typeof exp === 'number' ? exp : (exp instanceof Date ? exp.getTime() : Date.parse(String(exp)));
+        if (!Number.isFinite(expMs) || expMs <= nowMs) {
+          bestReason = 'probe-model-expired';
+          continue;
+        }
+      }
+      const costZero = _quotaProbeCostZero(entry);
+      if (!costZero) { bestReason = 'probe-cost-unproven'; continue; }
+      const toolCall = _quotaProbeHasToolCall(entry);
+      if (!toolCall) { bestReason = 'probe-tool_call-unproven'; continue; }
+      const capsProven = _quotaProbeHasCaps(entry);
+      if (!capsProven) { bestReason = 'probe-caps-unproven'; continue; }
+      const comp = _quotaProbeCheckCompletion(options.completion ?? options.probe ?? input?.completion, options.requireCompletion);
+      if (!comp.ok) return failProbe(comp.reason);
+      return { ok: true, allowed: true, id: targetBare, reason: 'ok', costZero: true, toolCall: true, capsProven: true };
+    }
+    return failProbe(bestReason);
+  } catch {
+    return failProbe('probe-error');
+  }
+};
+export const probePinnedModel = probeQuotaPinnedModel;
+
+export const assertQuotaPinnedModelProbe = (input, opts = {}) => {
+  const res = probeQuotaPinnedModel(input, opts);
+  if (!res.ok) reject('invalid-ledger', `probe gate failed (${res.id || 'unknown'}): ${res.reason}`);
+  return res;
+};
+export const assertPinnedModelProbe = assertQuotaPinnedModelProbe;
+
+export const runQuotaCheapProbeGate = async (fetchFn = fetch, opts = {}) => {
+  const options = opts && typeof opts === 'object' && !Array.isArray(opts) ? opts : {};
+  const targetBare = String(options.targetId ?? options.pinnedId ?? QUOTA_POOL[0]).split('#')[0];
+  const failProbe = (reason) => ({ ok: false, allowed: false, id: targetBare, reason, costZero: false, toolCall: false, capsProven: false });
+  if (typeof fetchFn !== 'function') return failProbe('probe-fetch-missing');
+  try {
+    const entries = [];
+    const safeJson = async (url) => {
+      try { return await _quotaLiveJson(fetchFn, url); } catch { return null; }
+    };
+    const [md, or] = await Promise.all([
+      safeJson('https://models.dev/api.json'),
+      safeJson('https://openrouter.ai/api/v1/models'),
+    ]);
+    if (md && typeof md === 'object') {
+      const mdList = Array.isArray(md) ? md : (Array.isArray(md.data) ? md.data : Object.entries(md).map(([id, v]) => ({ id, ...(v && typeof v === 'object' ? v : {}) })));
+      for (const e of mdList) if (e && typeof e === 'object') entries.push(e);
+    }
+    if (or && typeof or === 'object') {
+      const orList = Array.isArray(or) ? or : (Array.isArray(or.data) ? or.data : []);
+      for (const e of orList) if (e && typeof e === 'object') entries.push(e);
+    }
+    const catalogRes = probeQuotaPinnedModel(entries, { ...options, completion: undefined, requireCompletion: false });
+    if (!catalogRes.ok) return catalogRes;
+    if (typeof options.completionProbe === 'function') {
+      const compRes = await options.completionProbe({ model: catalogRes.id, max_tokens: 1, paid: false });
+      const check = _quotaProbeCheckCompletion(compRes, true);
+      if (!check.ok) return failProbe(check.reason);
+      return { ...catalogRes, completionChecked: true };
+    }
+    if (options.requireCompletion === true) return failProbe('probe-completion-unproven');
+    return catalogRes;
+  } catch {
+    return failProbe('probe-error');
+  }
+};
+export const runCheapProbeGate = runQuotaCheapProbeGate;

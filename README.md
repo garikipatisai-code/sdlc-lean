@@ -54,7 +54,7 @@ Commands that bypass router inference:
 | Term | Meaning |
 |---|---|
 | BRAIN | The orchestrator session model. UNPINNED; it inherits your session. |
-| MUSCLE | One pinned free link for worker dispatch: `opencode-go/hy4-flash-free#high` (variants `none|high`, cost 0/0). |
+| MUSCLE | One pinned free link for worker dispatch: `opencode-go/beam-free#max` (variants `low\|medium\|high\|xhigh\|max`, cost 0/0). |
 | POOL | The single free-model vocabulary: `POOL == QUOTA_POOL == FALLBACK_TRIO`. One link, no round-robin. |
 
 ## What's inside
@@ -125,7 +125,7 @@ Live results: [`eval/results/`](eval/results/).
 ## Model routing
 
 - BRAIN is the orchestrator session model. It is UNPINNED and inherits your session; reviewers, planner, researcher synthesis, and brainstorming use it. Paid fallback is the session model only, with explicit spend approval and ask-to-extend.
-- MUSCLE is the single pinned free link: `opencode-go/hy4-flash-free#high` (variants `none|high`, cost 0/0; `POOL == QUOTA_POOL == FALLBACK_TRIO`, pin 2).
+- MUSCLE is the single pinned free link: `opencode-go/beam-free#max` (variants `low|medium|high|xhigh|max`, cost 0/0; `POOL == QUOTA_POOL == FALLBACK_TRIO`, pin 2). Rollback: revert `POOL` and the three MUSCLE pins to `hy4-flash-free#high`.
 - `429` or a provider error → stop and escalate to BRAIN. Never hop accounts, discover at dispatch, substitute another free model, or silently downgrade.
 - The critic gate is mandatory on BRAIN: every implementer and test-writer output faces `code-reviewer` and `security-reviewer` before any completion claim. No exceptions.
 - Secrets NEVER go to any free endpoint. Non-secret code may use any endpoint, including non-ZDR training endpoints.

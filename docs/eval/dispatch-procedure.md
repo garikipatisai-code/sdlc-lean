@@ -1,7 +1,7 @@
 # Free-model dispatch procedure
 
 This resolver is eval/observability only. Dispatch selects the fixed `POOL`
-pin (`opencode-go/hy4-flash-free`), never a discovered set.
+pin (`opencode-go/beam-free`), never a discovered set.
 The resolver is pure (stdlib-only, no network); callers supply the model list.
 
 ## API (resolver)
@@ -9,7 +9,7 @@ The resolver is pure (stdlib-only, no network); callers supply the model list.
 Source: `eval/lib/free-models.mjs`
 
 - `FALLBACK_TRIO` — single frozen default link:  
-  `opencode-go/hy4-flash-free`.
+  `opencode-go/beam-free`.
 - `resolveFreeModels(models, opts?) -> string[]` — filters a model list and
   returns a **new** array of qualifying ids. `opts`: `denylist` (ids to
   exclude), `toolCallRequired` (default `true`), `fallback` (custom fallback

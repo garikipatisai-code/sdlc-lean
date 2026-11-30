@@ -22,9 +22,9 @@ test('tiered effort: never max by default (429 risk)', () => {
   assert.match(orchestrator, /to avoid 429\/provider backoff/i);
 });
 
-test('tiered effort: MUSCLE high on pinned link (variants none|high)', () => {
-  assert.match(orchestrator, /\*\*MUSCLE\*\* — `high` reasoning effort: `opencode-go\/hy4-flash-free#high`/);
-  assert.match(orchestrator, /variants `none\|high`/);
+test('tiered effort: MUSCLE max on pinned link (variants low|medium|high|xhigh|max)', () => {
+  assert.match(orchestrator, /\*\*MUSCLE\*\* — `max` reasoning effort: `opencode-go\/beam-free#max`/);
+  assert.match(orchestrator, /variants `low\|medium\|high\|xhigh\|max`/);
 });
 
 test('tiered effort: BRAIN high (orchestrator session model)', () => {

@@ -47,6 +47,12 @@ secret; treat its remaining install commands as approval-gated.
 Anything not meeting the above. Read it, summarize risk, hand the decision to
 the human.
 
+- `opencode-go/beam-free` (MUSCLE availability pin, 2026-11-30): Unknown trust
+  tier, limited-time `$0` promo (`112 reqs/$0`), `geo-block-19`, unproven
+  capability flags in bare Console listings. Gate every phase with the
+  fail-closed cheap probe (`cost 0/0` + `tool_call` + `caps`), keep secrets
+  NEVER on free endpoints, and do not substitute other free models.
+
 ## Where things install (OpenCode)
 
 | Artifact | Project | Global |

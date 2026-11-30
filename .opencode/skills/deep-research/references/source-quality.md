@@ -25,6 +25,9 @@ conflicts of interest; overgeneralization; content that exists only to rank.
 
 ## Rules
 
+- Exclude at discover, not just at citation: aggregators, SEO content farms,
+  unsourced posts, and AI-generated listicles never enter the verify batch.
+  Apply the `acquiring-capabilities` trust list; do not restate it here.
 - Convergence is not proof: three low-quality sources agreeing is shared noise.
 - Weight practitioners and primary authors over commentators.
 - Use *via negativa*: name the sources you exclude and why, in one line.

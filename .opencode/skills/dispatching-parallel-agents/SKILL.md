@@ -31,6 +31,10 @@ flowchart LR
 - One worktree per writing stream (`using-git-worktrees`).
 - Each brief is self-contained: objective, exact inputs, **output schema**,
   boundaries, budget. Workers can't see each other's work.
+- For `deep-research`, the output schema is the `researcher` row contract:
+  `claim | source url | date | confidence` (`researcher.md`). Round counts,
+  global source targets, and budgets belong to the orchestrator
+  (`deep-research/SKILL.md`); do not restate or fork them here.
 - Dispatch **all** independent workers in a single message so they run concurrently.
 - Workers stay dumb: no re-planning, no scope growth, no cross-talk; escalate surprises.
 - Delegation never expands authorization: the child scope (task, phase,
@@ -52,6 +56,9 @@ flowchart LR
   with the rest and list the gap explicitly.
 - **One final review** over the merged result (whole-branch, or the report).
   Never ship raw per-worker outputs unreviewed.
+- In `deep-research`, fan-in is a **single writer** (`report-format.md`): dedupe
+  by canonical URL, keep cited claims only, preserve numbers, never drop a
+  supporting source.
 
 Reused by `subagent-driven-development` (per-task workers → whole-branch review)
 and `deep-research` (parallel `researcher` subagents → single cited report).

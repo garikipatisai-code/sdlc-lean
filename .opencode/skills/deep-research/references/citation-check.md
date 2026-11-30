@@ -17,7 +17,9 @@ generic background. Each claim gets its citation `[n]` and a short id (C1, C2…
 Open the cited URL itself — never the search result page, never a snippet.
 Record: url, title, fetch status, and the quoted passage that should support
 the claim. A fetch that fails, redirects to a paywall, or lacks the passage is
-a **missing source**, not a pass.
+a **missing source**, not a pass. A citation whose URL is a snippet-only hit,
+the search engine itself, or an invented/fabricated URL is a **failure**: cut
+the claim or mark it "unverified" — never count it as a pass.
 
 ## 3. Entailment rubric (strict)
 
@@ -29,7 +31,7 @@ must match units and dates exactly.
 |---|---|---|
 | supported | The page states the claim, or states premises that directly entail it | Keep as is |
 | partial | The page supports part of the claim, a weaker version, or a different scope/population | Qualify: narrow the claim to what the page says |
-| unsupported | The page contradicts the claim, or the passage is absent / does not entail it | Cut |
+| unsupported | The page contradicts the claim, or the passage is absent / does not entail it | Cut, or mark "unverified" with the reason |
 | contested | Two or more fetched pages disagree on the same factual assertion and neither clearly wins on source quality/freshness/primary status | Keep both citations and state the disagreement; qualify or cut if it changes the answer; else label "contested" |
 | unverified | The claim cannot be checked: fetch failed, single source with no corroboration, or an absence claim with no search log | Cut, or mark "unverified" with the reason and what would settle it |
 
@@ -72,9 +74,12 @@ After entailment, scan across fetched pages for the same factual assertion
 ## 6. Accuracy count
 
 Report `citation_accuracy: supported ÷ checked` (checked = claims with a
-citation, excluding duplicates). Also list every partial, unsupported, contested,
-and unverified verdict with its claim id. Never round up, never hide the
-failures; an accuracy count without the failing list is not a check.
+citation, excluding duplicates — the denominator is the number of claims
+checked, never a padded or smaller figure). A claim citing a snippet-only hit,
+the search engine, or an invented URL is checked and is never `supported`, so
+it lowers accuracy. Also list every partial, unsupported, contested, and
+unverified verdict with its claim id. Never round up, never hide the failures;
+an accuracy count without the failing list is not a check.
 
 ## 7. Conflicts
 
@@ -83,3 +88,39 @@ When two fetched pages disagree: keep both citations, state the disagreement in
 higher-quality source (`references/source-quality.md`). If the conflict
 changes the answer, say so in the executive summary; if it cannot be resolved
 within budget, mark the claim "unverified" and name what would settle it.
+
+## 8. `citation_map.json` contract
+
+This is a documentation contract — the shape the report's citation ledger must
+satisfy — not a runtime writer; no code is added. One row per distinct cited
+page, deduped by canonical URL (`references/retrieval-quality.md`). Copy-pasteable shape:
+
+```json
+{
+  "citations": [
+    {
+      "n": "[1]",
+      "canonical_url": "https://example.org/page",
+      "fetched": true,
+      "verdict": "supported",
+      "quote_or_anchor": "short verbatim passage or #section-anchor"
+    }
+  ],
+  "citation_accuracy": "3/4"
+}
+```
+
+Field rules:
+
+- `n` — the inline marker as printed in the report (`[1]`), matching `## Sources`.
+- `canonical_url` — the normalized `href` from `references/retrieval-quality.md`;
+  one row per canonical URL, never one per raw variant.
+- `fetched` — `true` only when the page itself was opened and read (§2). A
+  snippet-only hit, the search engine, or an invented URL is never `true`.
+- `verdict` — one of the §3 vocabulary: `supported`, `partial`, `unsupported`,
+  `contested`, `unverified`. When `fetched` is `false`, `verdict` is `unverified`.
+- `quote_or_anchor` — the exact supporting passage, or a stable section anchor,
+  from that fetched page; this is what makes the verdict auditable.
+- `citation_accuracy` — `supported ÷ checked`, matching §6: `checked` = cited
+  claims deduped by canonical URL. A row with `fetched: false` still counts in
+  `checked` but is never `supported`, so snippet/engine/invented URLs lower it.

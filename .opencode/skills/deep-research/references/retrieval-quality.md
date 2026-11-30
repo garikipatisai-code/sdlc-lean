@@ -1,9 +1,20 @@
 # Retrieval quality
 
-Detail behind the `SKILL.md` Search/Compress bullets: diversity,
-freshness, and canonical-URL dedup. Stdlib URL rules, no deps.
+Detail behind the `SKILL.md` Search/Compress bullets: keyword variants,
+diversity, freshness, and canonical-URL dedup. Stdlib URL rules, no deps.
 Complements `source-quality.md` (which sources to trust) and
 `citation-check.md` (per-claim entailment after drafting).
+
+## Keyword variants (per sub-question)
+
+- Build **2–3 keyword variants** per sub-question (`SKILL.md` §2); do not
+  spend more per sub-question.
+- Broad first, then drill: the plain topic terms, then one adding the key
+  qualifier, then one targeting the likely source type.
+- Use **angles, not synonyms** — a reworded query returning the same set is
+  not a new variant (`SKILL.md` §3). Stop early if two variants repeat.
+- Variants stay inside the worker's search budget (`SKILL.md` "Hard budgets");
+  they are queries, not extra subagents.
 
 ## Diversity
 
@@ -36,6 +47,11 @@ Complements `source-quality.md` (which sources to trust) and
   recent primary source and say so in the report.
 
 ## Canonical URL dedup (stdlib URL rules, no deps)
+
+Apply this twice: to the **discover batch before verify** (so each URL is
+fetched and entailment-checked once) and again at fan-in before numbering
+sources. Two URLs that normalize to the same key collapse to one entry
+before verify, with their claims merged into it.
 
 Dedupe key: the normalized `href` produced by the built-in `URL` —
 no added packages, no custom parser:

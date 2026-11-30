@@ -110,6 +110,7 @@ node scripts/validate-skills.mjs        # lint only
 node --test                             # tests only
 node scripts/host-evidence.mjs status   # advisory host-evidence check
 npm run eval                            # live harness, DRY by default
+npm run switch:muscle -- <account>/<id>#<variant> --variants <v1|v2> --install  # probe, switch MUSCLE pin, verify, install
 ```
 
 The live harness uses a real OpenCode session in a throwaway project and records tokens and cost. It spends nothing without `--run`, and `--max-probes` caps it. It never runs in CI.
@@ -125,7 +126,7 @@ Live results: [`eval/results/`](eval/results/).
 ## Model routing
 
 - BRAIN is the orchestrator session model. It is UNPINNED and inherits your session; reviewers, planner, researcher synthesis, and brainstorming use it. Paid fallback is the session model only, with explicit spend approval and ask-to-extend.
-- MUSCLE is the single pinned free link (`MUSCLE_PIN` / `POOL[0]` in `.opencode/plugins/sdlc-lean.js` + `.opencode/agents/{explorer,implementer,test-writer}.md`; cost 0/0; `POOL == QUOTA_POOL == FALLBACK_TRIO`, pin 2). Switch pins in one command: `npm run switch:muscle -- <account>/<id>#<variant> --variants <v1|v2>` (validates spec, runs fail-closed probe gate, rewrites runtime + agent files atomically, and runs `npm run verify`).
+- MUSCLE is the single pinned free link (`MUSCLE_PIN` / `POOL[0]` in `.opencode/plugins/sdlc-lean.js` + `.opencode/agents/{explorer,implementer,test-writer}.md`; cost 0/0; `POOL == QUOTA_POOL == FALLBACK_TRIO`, pin 2). Switch pins in one command: `npm run switch:muscle -- <account>/<id>#<variant> --variants <v1|v2> --install` (validates spec, runs fail-closed probe gate, rewrites the 7 runtime/agent files atomically, runs `npm run verify`, and refreshes global install).
 - `429` or a provider error → stop and escalate to BRAIN. Never hop accounts, discover at dispatch, substitute another free model, or silently downgrade.
 - The critic gate is mandatory on BRAIN: every implementer and test-writer output faces `code-reviewer` and `security-reviewer` before any completion claim. No exceptions.
 - Secrets NEVER go to any free endpoint. Non-secret code may use any endpoint, including non-ZDR training endpoints.

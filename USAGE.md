@@ -299,6 +299,7 @@ npm run verify                     # static skill lint + plugin/budget/safety te
 node scripts/validate-skills.mjs   # lint only
 node --test                        # tests only
 npm run eval                       # live eval harness — DRY by default
+npm run switch:muscle -- <account>/<id>#<variant> --variants <v1|v2> --install  # atomic MUSCLE pin switch
 ```
 
 The live harness spends nothing without `--run` (capped by `--max-probes`) and

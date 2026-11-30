@@ -6,10 +6,11 @@ keep this file short — it loads as context.
 ## Structure
 
 - `.opencode/skills/<name>/SKILL.md` — one skill per dir, `name` == dir, `Use when...` descriptions only.
-- `.opencode/agents/*.md` — agents (`mode: subagent` workers; `orchestrator` is the `mode: primary` autonomous runner), no hardcoded models (inherit).
+- `.opencode/agents/*.md` — agents (`mode: subagent` workers; `orchestrator` is the `mode: primary` autonomous runner); BRAIN agents inherit the session model, while MUSCLE workers (`explorer`, `implementer`, `test-writer`) pin `MUSCLE_PIN` (managed by `npm run switch:muscle`).
 - `.opencode/commands/*.md` — slash commands, `$ARGUMENTS` for input.
 - `.opencode/plugins/sdlc-lean.js` — zero-dep plugin. Keep it dependency-free.
 - `scripts/validate-skills.mjs` — static lint, must pass on every skill change.
+- `scripts/switch-muscle.mjs` — atomic single-command MUSCLE pin switcher (`npm run switch:muscle`), fail-closed probe + `npm run verify`.
 - `scripts/spec-check.mjs` — spec-gate contract/CLI (`.sdlc/spec-gate.json`); ships with the global install.
 - `scripts/install-global.mjs` — global install/update (`npm run install:global`); manifest-pruned, never touches user files.
 - `tests/opencode/*.mjs` — `node --test`, must pass on every plugin change.

@@ -9,14 +9,15 @@ import { pathToFileURL } from 'node:url';
 const pluginURL = pathToFileURL(path.resolve(import.meta.dirname, '../../.opencode/plugins/sdlc-lean.js')).href;
 const p = await import(pluginURL);
 
-const POOL = ['opencode-go/beam-free'];
-
 test('dynamic fallback exports exist and FALLBACK is null', () => {
   assert.equal(p.FALLBACK, null);
   assert.equal(typeof p.resolveFallback, 'function');
   assert.equal(typeof p.resolveDynamicFallback, 'function');
   assert.equal(p.resolveDynamicFallback, p.resolveFallback);
-  assert.deepEqual([...p.POOL], POOL);
+  assert.equal(p.POOL.length, 1);
+  assert.match(p.POOL[0], /^opencode-go\/.+-free$/);
+  assert.equal(p.isSafeModel(p.POOL[0]), true);
+  assert.equal(p.MUSCLE_PIN, `${p.POOL[0]}#${p.MUSCLE_VARIANT}`);
 });
 
 test('session-model resolve: allowlisted session returned', () => {
@@ -120,16 +121,17 @@ test('account prefix gpt-oss does not deny bare beam-free', () => {
 });
 
 test('single-link pin: 429/provider-error on the pinned variant returns null + escalates; billing never triggers', () => {
-  assert.deepEqual([...p.POOL], ['opencode-go/beam-free']);
-  assert.equal(p.resolveNextFreeLink(p.POOL, 'opencode-go/beam-free'), null);
-  assert.equal(p.resolveNextFreeLink(p.POOL, 'opencode-go/beam-free#max'), null);
-  const hop = p.onWorkerQuotaError(p.POOL, 'opencode-go/beam-free#max', { err: { status: 429 } });
+  assert.equal(p.POOL.length, 1);
+  const [bare] = p.POOL;
+  assert.equal(p.resolveNextFreeLink(p.POOL, bare), null);
+  assert.equal(p.resolveNextFreeLink(p.POOL, p.MUSCLE_PIN), null);
+  const hop = p.onWorkerQuotaError(p.POOL, p.MUSCLE_PIN, { err: { status: 429 } });
   assert.equal(hop.nextLink, null);
   assert.equal(hop.escalated, true);
-  const hopProv = p.onWorkerQuotaError(p.POOL, 'opencode-go/beam-free#max', { err: { code: 'provider-error' } });
+  const hopProv = p.onWorkerQuotaError(p.POOL, p.MUSCLE_PIN, { err: { code: 'provider-error' } });
   assert.equal(hopProv.nextLink, null);
   assert.equal(hopProv.escalated, true);
-  const hopBill = p.onWorkerQuotaError(p.POOL, 'opencode-go/beam-free#max', { err: { status: 402 } });
+  const hopBill = p.onWorkerQuotaError(p.POOL, p.MUSCLE_PIN, { err: { status: 402 } });
   assert.deepEqual(hopBill, { nextLink: null, cooledUntil: null, escalated: false });
 });
 

@@ -180,19 +180,22 @@ test('variant-aware cooling: bare-id cooldown skips the #variant entry', () => {
 });
 
 test('single-link pin: variant self-hop returns null', () => {
-  assert.equal(phase.resolveNextFreeLink(phase.QUOTA_POOL, 'opencode-go/beam-free#max'), null);
+  assert.equal(phase.QUOTA_POOL.length, 1);
+  assert.equal(phase.QUOTA_MUSCLE_PIN, `${phase.QUOTA_POOL[0]}#${phase.QUOTA_MUSCLE_VARIANT}`);
+  assert.equal(phase.resolveNextFreeLink(phase.QUOTA_POOL, phase.QUOTA_MUSCLE_PIN), null);
 });
 
-test('phase probe-gate & cooldown mirror parity for beam-free#max', async () => {
-  assert.equal(phase.probeQuotaPinnedModel([{ id: 'opencode-go/beam-free', source: 'console' }]).ok, false);
-  assert.equal(phase.probeQuotaPinnedModel([{ id: 'opencode-go/beam-free', cost: 0, tool_call: true }]).ok, false);
-  assert.throws(() => phase.assertQuotaPinnedModelProbe([{ id: 'opencode-go/beam-free', cost: 0, text: true }]), /probe gate failed/);
+test('phase probe-gate & cooldown mirror parity for canonical QUOTA_MUSCLE_PIN', async () => {
+  const [bare] = phase.QUOTA_POOL;
+  assert.equal(phase.probeQuotaPinnedModel([{ id: bare, source: 'console' }]).ok, false);
+  assert.equal(phase.probeQuotaPinnedModel([{ id: bare, cost: 0, tool_call: true }]).ok, false);
+  assert.throws(() => phase.assertQuotaPinnedModelProbe([{ id: bare, cost: 0, text: true }]), /probe gate failed/);
   const okCatalog = [{
-    id: 'opencode-go/beam-free',
+    id: bare,
     cost: { input: 0, output: 0 },
     capabilities: { tools: true, tool_call: true, text: true },
   }];
-  assert.equal(phase.probeQuotaPinnedModel(okCatalog, { targetId: 'opencode-go/beam-free#max' }).ok, true);
+  assert.equal(phase.probeQuotaPinnedModel(okCatalog, { targetId: phase.QUOTA_MUSCLE_PIN }).ok, true);
   assert.equal(phase.assertQuotaPinnedModelProbe(okCatalog).ok, true);
   const res = await phase.runQuotaCheapProbeGate(async (url) => {
     if (url.includes('openrouter.ai')) {
@@ -200,7 +203,7 @@ test('phase probe-gate & cooldown mirror parity for beam-free#max', async () => 
         ok: true,
         json: async () => ({
           data: [{
-            id: 'opencode-go/beam-free',
+            id: bare,
             supported_parameters: ['tools'],
             pricing: { prompt: 0, completion: 0 },
             architecture: { output_modalities: ['text'] },

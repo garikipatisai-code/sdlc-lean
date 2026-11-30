@@ -1,15 +1,14 @@
 # Free-model dispatch procedure
 
-This resolver is eval/observability only. Dispatch selects the fixed `POOL`
-pin (`opencode-go/beam-free`), never a discovered set.
+This resolver is eval/observability only. Dispatch selects the fixed `POOL[0]`
+pin (canonical `MUSCLE_PIN` in `.opencode/plugins/sdlc-lean.js`), never a discovered set.
 The resolver is pure (stdlib-only, no network); callers supply the model list.
 
 ## API (resolver)
 
 Source: `eval/lib/free-models.mjs`
 
-- `FALLBACK_TRIO` — single frozen default link:  
-  `opencode-go/beam-free`.
+- `FALLBACK_TRIO` — single frozen default link mirroring `POOL[0]`.
 - `resolveFreeModels(models, opts?) -> string[]` — filters a model list and
   returns a **new** array of qualifying ids. `opts`: `denylist` (ids to
   exclude), `toolCallRequired` (default `true`), `fallback` (custom fallback
@@ -65,9 +64,9 @@ The frozen fallback is a single id, mirrored/referenced across quota-routing
 surfaces (e.g. the phase/plugin quota pool vocabulary such as `QUOTA_POOL` and
 related circuit/fallback constants). **Mirror sync note:** when the default
 link or quota vocabulary changes, update the resolver constant and every
-mirror in lockstep — the three vocabularies (`POOL`, `QUOTA_POOL`,
-`FALLBACK_TRIO`) must change in lockstep (intentional duplication; tests pin
-each copy) — never change one side alone.
+mirror in lockstep — use `npm run switch:muscle` so all three vocabularies (`POOL`,
+`QUOTA_POOL`, `FALLBACK_TRIO`) and agent pins change together (tests verify parity)
+— never change one side alone.
 
 **Back-compat:** old ids may remain in historical ledgers, plan/progress
 records, and evidence bundles, but are not dispatch-selectable — dispatch uses

@@ -1996,6 +1996,9 @@ export const recordHostEvidence = async (event, root) => {
 // differ (best-effort, not a guarantee); do not merge.
 export const QUOTA_VOCAB_PIN = '2';
 export const POOL = Object.freeze(['opencode-go/beam-free']);
+export const MUSCLE_VARIANT = 'max';
+export const MUSCLE_VARIANTS = 'low|medium|high|xhigh|max';
+export const MUSCLE_PIN = `${POOL[0]}#${MUSCLE_VARIANT}`;
 export const FALLBACK = null; // dynamic via resolveFallback(sessionModel, account); no hardcoded model
 export const QUOTA_FALLBACK = FALLBACK; // alias kept in sync with scripts/research/phase.mjs (null, no hardcoded model)
 export const ACCOUNTS = Object.freeze(['console-openrouter', 'console-openrouter2', 'opencode-go']);
@@ -2669,7 +2672,7 @@ export const recordCooldownOnFailure = (event, root) => {
         return { handled: false };
       }
     }
-    const defaultEffort = variant || (safeModel === 'opencode-go/beam-free' ? 'max' : 'medium');
+    const defaultEffort = variant || (POOL.indexOf(safeModel) !== -1 ? MUSCLE_VARIANT : 'medium');
     const effort = event.effort ?? input.effort ?? result.effort ?? defaultEffort;
     const thinking = event.thinking ?? input.thinking ?? result.thinking ?? null;
     let safeAccount = null;
@@ -3346,7 +3349,10 @@ export const probePinnedModel = (input, opts = {}) => {
   const targetBare = String(rawTarget || '').split('#')[0];
   const failProbe = (reason) => ({ ok: false, allowed: false, id: targetBare, reason, costZero: false, toolCall: false, capsProven: false });
   try {
-    if (!targetBare || isSecretLike(targetBare) || isDeniedModel(targetBare) || POOL.indexOf(targetBare) === -1) {
+    const allowedTarget = options.allowUnpinned === true
+      ? (isSafeModel(targetBare) && /^opencode-go\/.+-(free|contributor)$/.test(targetBare))
+      : POOL.indexOf(targetBare) !== -1;
+    if (!targetBare || isSecretLike(targetBare) || isDeniedModel(targetBare) || !allowedTarget) {
       return failProbe('probe-target-denied');
     }
     const entries = _extractProbeEntries(input);

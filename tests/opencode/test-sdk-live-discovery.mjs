@@ -154,51 +154,53 @@ test('PROBE-1 exports exist: probePinnedModel + assertPinnedModelProbe + runChea
   assert.equal(typeof p.runCheapProbeGate, 'function');
 });
 
-test('PROBE-1 fail-closed when tool_call, caps, or 0/0 cost is unproven for opencode-go/beam-free', () => {
+test('PROBE-1 fail-closed when tool_call, caps, or 0/0 cost is unproven for canonical POOL[0]', () => {
+  const [bare] = p.POOL;
   for (const bad of [
     null,
     undefined,
     [],
     {},
     [{ id: 'opencode-go/other-free', cost: 0, tool_call: true, text: true }],
-    [{ id: 'opencode-go/beam-free', source: 'console' }],
-    [{ id: 'opencode-go/beam-free', cost: 0, text: true }],
-    [{ id: 'opencode-go/beam-free', cost: 0, tool_call: false, text: true }],
-    [{ id: 'opencode-go/beam-free', cost: 0, tool_call: true }],
-    [{ id: 'opencode-go/beam-free', cost: 0, tool_call: true, text: false }],
-    [{ id: 'opencode-go/beam-free', cost: { input: 0.001, output: 0 }, tool_call: true, text: true }],
-    [{ id: 'opencode-go/beam-free', cost: { input: 0 }, tool_call: true, text: true }],
-    [{ id: 'opencode-go/beam-free', cost: 0, tool_call: true, text: true, expired: true }],
-    [{ id: 'opencode-go/beam-free', cost: 0, tool_call: true, text: true, secret: true }],
+    [{ id: bare, source: 'console' }],
+    [{ id: bare, cost: 0, text: true }],
+    [{ id: bare, cost: 0, tool_call: false, text: true }],
+    [{ id: bare, cost: 0, tool_call: true }],
+    [{ id: bare, cost: 0, tool_call: true, text: false }],
+    [{ id: bare, cost: { input: 0.001, output: 0 }, tool_call: true, text: true }],
+    [{ id: bare, cost: { input: 0 }, tool_call: true, text: true }],
+    [{ id: bare, cost: 0, tool_call: true, text: true, expired: true }],
+    [{ id: bare, cost: 0, tool_call: true, text: true, secret: true }],
   ]) {
-    const res = p.probePinnedModel(bad, { targetId: 'opencode-go/beam-free#max' });
+    const res = p.probePinnedModel(bad, { targetId: p.MUSCLE_PIN });
     assert.equal(res.ok, false, `must fail closed for ${JSON.stringify(bad)}`);
     assert.equal(res.allowed, false);
-    assert.throws(() => p.assertPinnedModelProbe(bad, { targetId: 'opencode-go/beam-free#max' }), /probe/i);
+    assert.throws(() => p.assertPinnedModelProbe(bad, { targetId: p.MUSCLE_PIN }), /probe/i);
   }
 });
 
-test('PROBE-1 passes ONLY when cost 0/0 + tool_call + caps are proven for opencode-go/beam-free', () => {
+test('PROBE-1 passes ONLY when cost 0/0 + tool_call + caps are proven for canonical POOL[0]', () => {
+  const [bare] = p.POOL;
   const models = [
     {
-      id: 'opencode-go/beam-free',
+      id: bare,
       cost: { input: 0, output: 0 },
       capabilities: { tools: true, tool_call: true, text: true },
     },
   ];
-  const res = p.probePinnedModel(models, { targetId: 'opencode-go/beam-free#max' });
+  const res = p.probePinnedModel(models, { targetId: p.MUSCLE_PIN });
   assert.equal(res.ok, true);
   assert.equal(res.allowed, true);
-  assert.equal(res.id, 'opencode-go/beam-free');
+  assert.equal(res.id, bare);
   assert.equal(res.costZero, true);
   assert.equal(res.toolCall, true);
   assert.equal(res.capsProven, true);
-  assert.equal(p.assertPinnedModelProbe(models, { targetId: 'opencode-go/beam-free#max' }).ok, true);
+  assert.equal(p.assertPinnedModelProbe(models, { targetId: p.MUSCLE_PIN }).ok, true);
 
   const orShape = {
     openRouterModels: [
       {
-        id: 'opencode-go/beam-free',
+        id: bare,
         supported_parameters: ['tools'],
         pricing: { prompt: 0, completion: 0 },
         min_price: 0,
@@ -210,10 +212,11 @@ test('PROBE-1 passes ONLY when cost 0/0 + tool_call + caps are proven for openco
 });
 
 test('PROBE-1 runCheapProbeGate: GET-only catalog + optional max_tokens:1 probe, never paid, fail-closed', async () => {
+  const [bare] = p.POOL;
   const unprovenFetch = async (url) => {
     if (url.includes('openrouter.ai')) return { ok: true, json: async () => ({ data: [] }) };
     if (url.includes('models.dev')) return { ok: true, json: async () => ({}) };
-    return { ok: true, json: async () => ({ data: [{ id: 'opencode-go/beam-free' }] }) };
+    return { ok: true, json: async () => ({ data: [{ id: bare }] }) };
   };
   const failRes = await p.runCheapProbeGate(unprovenFetch);
   assert.equal(failRes.ok, false);
@@ -225,7 +228,7 @@ test('PROBE-1 runCheapProbeGate: GET-only catalog + optional max_tokens:1 probe,
         ok: true,
         json: async () => ({
           data: [{
-            id: 'opencode-go/beam-free',
+            id: bare,
             supported_parameters: ['tools'],
             pricing: { prompt: 0, completion: 0 },
             min_price: 0,

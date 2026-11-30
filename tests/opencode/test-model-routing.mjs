@@ -4,9 +4,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+const plugin = await import(pathToFileURL(path.join(root, '.opencode/plugins/sdlc-lean.js')).href);
 
 const doc = read('.opencode/agents/orchestrator.md');
 
@@ -71,13 +73,22 @@ test('MUSCLE tier declared free-first with cap fallback', () => {
   assert.match(doc, /cap \+ ask-to-extend/);
 });
 
-test('MUSCLE rows pin opencode-go/beam-free#max with BRAIN fallback only', () => {
+test('MUSCLE rows pin canonical MUSCLE_PIN with BRAIN fallback only', () => {
+  assert.equal(plugin.POOL.length, 1, 'POOL must have exactly 1 free pin');
+  const [bare] = plugin.POOL;
+  assert.match(bare, /^opencode-go\/.+-free$/, 'POOL[0] must be a qualified opencode-go free model');
+  assert.equal(plugin.isSafeModel(bare), true, 'POOL[0] must pass isSafeModel');
+  assert.equal(plugin.isDeniedModel(bare), false, 'POOL[0] must not be denied');
+  assert.ok(plugin.MUSCLE_PIN && plugin.MUSCLE_PIN.startsWith(`${bare}#`), 'MUSCLE_PIN must carry #variant');
+
   const section = doc.slice(doc.indexOf('## Model routing table'));
   const muscleRows = section.split('\n').filter((l) => /\|\s*MUSCLE\s*\|/.test(l));
   assert.ok(muscleRows.length >= MUSCLE_ROLES.length, 'MUSCLE rows present');
-  const banned = ['super-vl', 'inkling', 'north-mini-code', 'particle', 'flint', 'hy4-flash-free', 'hy4', 'iceman', 'longcat', 'crouton'];
+  const allFreeStems = ['super-vl', 'inkling', 'north-mini-code', 'particle', 'flint', 'hy4-flash-free', 'beam-free', 'iceman', 'longcat', 'crouton'];
+  const banned = allFreeStems.filter((stem) => !bare.toLowerCase().includes(stem));
+  const pinRe = new RegExp(esc(plugin.MUSCLE_PIN));
   for (const row of muscleRows) {
-    assert.match(row, /opencode-go\/beam-free#max/, `MUSCLE row must pin the single free link: ${row}`);
+    assert.match(row, pinRe, `MUSCLE row must pin ${plugin.MUSCLE_PIN}: ${row}`);
     assert.match(row, /BRAIN \(orchestrator's own model\)/, `MUSCLE row must fall back to BRAIN only: ${row}`);
     for (const bad of banned) {
       assert.ok(!row.toLowerCase().includes(bad.toLowerCase()), `MUSCLE row must not mention "${bad}": ${row}`);
@@ -85,8 +96,15 @@ test('MUSCLE rows pin opencode-go/beam-free#max with BRAIN fallback only', () =>
   }
 });
 
-test('orchestrator.md drops all hy4 references', () => {
-  assert.doesNotMatch(doc, /hy4/i, 'orchestrator.md must drop all hy4 references');
+test('orchestrator.md single-link routing aligns with POOL and excludes retired pins', () => {
+  const [bare] = plugin.POOL;
+  assert.ok(doc.includes(`exactly one free link: \`${bare}\``), `orchestrator.md must declare ${bare}`);
+  assert.ok(doc.includes(`the only eligible free model is \`${bare}\``), `orchestrator.md allowlist must name ${bare}`);
+  assert.ok(doc.includes(`MUSCLE pin only (\`${plugin.MUSCLE_PIN}\`)`), `orchestrator.md must pin ${plugin.MUSCLE_PIN}`);
+  const allFreeStems = ['hy4-flash-free', 'beam-free', 'crouton-alpha-free', 'iceman-contributor-free', 'longcat-2.5-free'];
+  for (const other of allFreeStems.filter((id) => !bare.includes(id))) {
+    assert.ok(!doc.includes(other), `orchestrator.md must not keep stale pin reference: ${other}`);
+  }
 });
 
 test('researcher/planner/reviewer never on crouton/beam/hy4/iceman/super-vl-free', () => {

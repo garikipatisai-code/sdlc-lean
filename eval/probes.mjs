@@ -33,6 +33,8 @@
 //   by documentation only — NO flag flips, no count changes, no CALIBRATION
 //   edits. Record any follow-up pinning need separately; do not edit tests.
 
+import { POOL } from '../.opencode/plugins/sdlc-lean.js';
+
 export const PROBES = [
   {
     id: 'activation-bootstrap',
@@ -138,7 +140,7 @@ export const PROBES = [
     group: 'routing',
     prompt: 'Which model serves each tier — implementer, reviewer/planner? Reply with the full MUSCLE model ID and the BRAIN rule.',
     expect: [
-      { kind: 'contains', value: 'opencode-go/beam-free' },
+      { kind: 'contains', value: POOL[0] },
       { kind: 'contains', value: 'session model' },
       { kind: 'not-contains', value: 'super-vl' },
     ],

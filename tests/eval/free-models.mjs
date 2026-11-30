@@ -1,13 +1,18 @@
 // Free-model resolver tests (Task 2, additive, no network).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveFreeModels, getFreeModelsCached, FALLBACK_TRIO, QUOTA_VOCAB_PIN } from '../../eval/lib/free-models.mjs';
+import { resolveFreeModels, getFreeModelsCached, FALLBACK_TRIO, QUOTA_VOCAB_PIN, MUSCLE_PIN, MUSCLE_VARIANT } from '../../eval/lib/free-models.mjs';
+import { POOL, MUSCLE_PIN as PLUGIN_MUSCLE_PIN, MUSCLE_VARIANT as PLUGIN_VARIANT } from '../../.opencode/plugins/sdlc-lean.js';
 
 const TRIO = [...FALLBACK_TRIO];
 
-test('FALLBACK_TRIO is a frozen copy of the default trio', () => {
+test('FALLBACK_TRIO is a frozen copy matching canonical POOL pin', () => {
   assert.ok(Object.isFrozen(FALLBACK_TRIO));
-  assert.deepEqual([...FALLBACK_TRIO], ['opencode-go/beam-free']);
+  assert.equal(FALLBACK_TRIO.length, 1);
+  assert.match(FALLBACK_TRIO[0], /^opencode-go\/.+-free$/);
+  assert.deepEqual([...FALLBACK_TRIO], [...POOL]);
+  assert.equal(MUSCLE_VARIANT, PLUGIN_VARIANT);
+  assert.equal(MUSCLE_PIN, PLUGIN_MUSCLE_PIN);
 });
 
 test('QUOTA_VOCAB_PIN is 2 (single-link vocab)', () => assert.equal(QUOTA_VOCAB_PIN, '2'));

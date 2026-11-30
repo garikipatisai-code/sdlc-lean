@@ -232,10 +232,18 @@ test('Phase C T3 seam pin: tasks 1-2 intact plus hooks unwired', async () => {
   assert.ok(!v2.includes('checkAgentPathScope') && !v2.includes('checkReviewerBash'), 'V2 hook stays unwired');
 });
 
-test('T2 pins: MUSCLE pinned to single free link, BRAIN + orchestrator UNPINNED', () => {
+test('T2 pins: MUSCLE pinned to single free link, BRAIN + orchestrator UNPINNED', async () => {
+  const plugin = await import('../../.opencode/plugins/sdlc-lean.js');
   const BRAIN = ['researcher', 'planner', 'code-reviewer', 'security-reviewer'];
   const MUSCLE = ['explorer', 'implementer', 'test-writer'];
-  const PIN = 'opencode-go/beam-free#max';
+  assert.equal(plugin.POOL.length, 1, 'POOL must hold exactly one free MUSCLE link');
+  const [bare] = plugin.POOL;
+  assert.match(bare, /^opencode-go\/.+-free$/, 'POOL[0] must be a qualified opencode-go free link');
+  assert.equal(plugin.isSafeModel(bare), true, 'POOL[0] must pass isSafeModel');
+  assert.equal(plugin.isDeniedModel(bare), false, 'POOL[0] must not be denylisted');
+  assert.equal(plugin.isSecretLike(bare), false, 'POOL[0] must not be secret-like');
+  const PIN = plugin.MUSCLE_PIN;
+  assert.ok(PIN && PIN.startsWith(`${bare}#`), `MUSCLE_PIN (${PIN}) must match POOL[0]#<variant>`);
   // BRAIN roles stay UNPINNED: no model: and UNPINNED marker present.
   for (const agent of BRAIN) {
     const { yaml } = frontmatter(`.opencode/agents/${agent}.md`);

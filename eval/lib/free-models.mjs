@@ -16,6 +16,9 @@
 // escalate; never substitute another free model, never auto-paid.
 export const QUOTA_VOCAB_PIN = '2';
 export const FALLBACK_TRIO = Object.freeze(['opencode-go/beam-free']);
+export const MUSCLE_VARIANT = 'max';
+export const MUSCLE_VARIANTS = 'low|medium|high|xhigh|max';
+export const MUSCLE_PIN = `${FALLBACK_TRIO[0]}#${MUSCLE_VARIANT}`;
 
 const SECRET_RE = /secret|key|token/i;
 
@@ -87,6 +90,7 @@ function hasUnknownNonZero(value) {
 
 function isAllowlisted(id) {
   if (!id || typeof id !== 'string') return false;
+  if (FALLBACK_TRIO.includes(id)) return true;
   const suffix = id.startsWith('opencode-go/') ? id.slice(12) : id;
   if (ALLOW_EXACT.has(suffix)) return true;
   return ALLOW_PREFIX.some((p) => {

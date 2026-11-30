@@ -13,12 +13,15 @@ import { pathToFileURL } from 'node:url';
 const trackerURL = pathToFileURL(path.resolve(import.meta.dirname, '../../.opencode/plugins/sdlc-lean.js')).href;
 const tracker = await import(trackerURL);
 
-const EXPECTED_POOL = ['opencode-go/beam-free'];
-
 test('pool is exactly the single pinned free model', () => {
-  assert.deepEqual([...tracker.POOL], EXPECTED_POOL);
+  assert.equal(tracker.POOL.length, 1);
+  assert.match(tracker.POOL[0], /^opencode-go\/.+-free$/);
+  assert.equal(tracker.isAllowedModel(tracker.POOL[0]), true);
+  assert.equal(tracker.isDeniedModel(tracker.POOL[0]), false);
+  assert.equal(tracker.isSecretLike(tracker.POOL[0]), false);
   assert.equal(Object.isFrozen(tracker.POOL), true);
   assert.equal(tracker.QUOTA_VOCAB_PIN, '2');
+  assert.equal(tracker.MUSCLE_PIN, `${tracker.POOL[0]}#${tracker.MUSCLE_VARIANT}`);
 });
 
 test('fallback is dynamic (no hardcoded muse literal): null default, resolver round-trip, denylist/bare/paid rejected', () => {
@@ -27,7 +30,7 @@ test('fallback is dynamic (no hardcoded muse literal): null default, resolver ro
   assert.deepEqual(tracker.resolveFallback(null), null);
   assert.deepEqual(tracker.resolveFallback(undefined), null);
   assert.deepEqual(tracker.resolveFallback(''), null);
-  for (const id of EXPECTED_POOL) {
+  for (const id of tracker.POOL) {
     assert.equal(tracker.isAllowedModel(id), true, id);
     const r = tracker.resolveFallback(id);
     assert.ok(r && typeof r === 'object', `round-trip ${id}`);
@@ -212,13 +215,15 @@ test('asset-audit rejects missing/unreadable manifestDir (fail-closed, not lexic
   }
 });
 
-test('T3 single-link cooldown + ledger model+account+effort on beam-free#max; billing never triggers', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sdlc-beam-cooldown-'));
+test('T3 single-link cooldown + ledger model+account+effort on canonical MUSCLE_PIN; billing never triggers', () => {
+  const [bare] = tracker.POOL;
+  const account = bare.slice(0, bare.indexOf('/'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sdlc-pin-cooldown-'));
   try {
     const res429 = tracker.recordCooldownOnFailure({
       error: { status: 429 },
-      model: 'opencode-go/beam-free#max',
-      account: 'opencode-go',
+      model: tracker.MUSCLE_PIN,
+      account,
     }, dir);
     assert.equal(res429.handled, true);
     assert.equal(res429.escalated, true);
@@ -227,40 +232,40 @@ test('T3 single-link cooldown + ledger model+account+effort on beam-free#max; bi
     const stateDir = path.join(dir, '.sdlc');
     const cools = tracker.readCooldowns(stateDir);
     assert.equal(cools.length, 1);
-    assert.equal(cools[0].model, 'opencode-go/beam-free');
-    assert.equal(cools[0].account, 'opencode-go');
+    assert.equal(cools[0].model, bare);
+    assert.equal(cools[0].account, account);
     assert.equal(cools[0].circuit, 'OPEN');
 
     const ledgerLines = fs.readFileSync(tracker.dispatchLedgerPath(stateDir), 'utf8')
       .trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
     assert.equal(ledgerLines.length, 1);
-    assert.equal(ledgerLines[0].model, 'opencode-go/beam-free');
-    assert.equal(ledgerLines[0].account, 'opencode-go');
-    assert.equal(ledgerLines[0].effort, 'max');
+    assert.equal(ledgerLines[0].model, bare);
+    assert.equal(ledgerLines[0].account, account);
+    assert.equal(ledgerLines[0].effort, tracker.MUSCLE_VARIANT);
     assert.equal(ledgerLines[0].outcome, 'cooldown');
 
-    assert.equal(tracker.resolveNextFreeLink(tracker.POOL, 'opencode-go/beam-free#max', { stateDir }), null);
+    assert.equal(tracker.resolveNextFreeLink(tracker.POOL, tracker.MUSCLE_PIN, { stateDir }), null);
 
     // provider-error also triggers; billing never triggers
-    const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'sdlc-beam-prov-'));
+    const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'sdlc-pin-prov-'));
     try {
       const prov = tracker.recordCooldownOnFailure({
         error: { code: 'provider-error' },
-        model: 'opencode-go/beam-free',
+        model: bare,
       }, dir2);
       assert.equal(prov.handled, true);
       assert.equal(prov.escalated, true);
       const ledger2 = fs.readFileSync(tracker.dispatchLedgerPath(path.join(dir2, '.sdlc')), 'utf8')
         .trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
-      assert.equal(ledger2[0].effort, 'max');
+      assert.equal(ledger2[0].effort, tracker.MUSCLE_VARIANT);
     } finally {
       fs.rmSync(dir2, { recursive: true, force: true });
     }
 
     for (const err of [{ status: 402 }, { status: 403 }, { code: 'billing-error' }, { code: 'payment-required' }]) {
-      const dir3 = fs.mkdtempSync(path.join(os.tmpdir(), 'sdlc-beam-bill-'));
+      const dir3 = fs.mkdtempSync(path.join(os.tmpdir(), 'sdlc-pin-bill-'));
       try {
-        const bill = tracker.recordCooldownOnFailure({ error: err, model: 'opencode-go/beam-free#max' }, dir3);
+        const bill = tracker.recordCooldownOnFailure({ error: err, model: tracker.MUSCLE_PIN }, dir3);
         assert.deepEqual(bill, { handled: false });
         assert.equal(fs.existsSync(tracker.cooldownPath(path.join(dir3, '.sdlc'))), false);
       } finally {

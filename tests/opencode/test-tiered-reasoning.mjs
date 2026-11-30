@@ -5,12 +5,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+const plugin = await import(pathToFileURL(path.join(root, '.opencode/plugins/sdlc-lean.js')).href);
 
 const orchestrator = read('.opencode/agents/orchestrator.md');
 const ledger = read('docs/audit-ledger.md');
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 test('tiered effort: Reasoning-effort defaults section exists', () => {
   assert.match(orchestrator, /^## Reasoning-effort defaults \(per tier\)/m);
@@ -22,9 +25,11 @@ test('tiered effort: never max by default (429 risk)', () => {
   assert.match(orchestrator, /to avoid 429\/provider backoff/i);
 });
 
-test('tiered effort: MUSCLE max on pinned link (variants low|medium|high|xhigh|max)', () => {
-  assert.match(orchestrator, /\*\*MUSCLE\*\* — `max` reasoning effort: `opencode-go\/beam-free#max`/);
-  assert.match(orchestrator, /variants `low\|medium\|high\|xhigh\|max`/);
+test('tiered effort: MUSCLE effort & variants match canonical MUSCLE_PIN', () => {
+  assert.ok(plugin.MUSCLE_PIN && plugin.MUSCLE_VARIANT && plugin.MUSCLE_VARIANTS, 'canonical MUSCLE constants exported');
+  const lineRe = new RegExp(`\\*\\*MUSCLE\\*\\* — \`${esc(plugin.MUSCLE_VARIANT)}\` reasoning effort: \`${esc(plugin.MUSCLE_PIN)}\``);
+  assert.match(orchestrator, lineRe);
+  assert.match(orchestrator, new RegExp(`variants \`${esc(plugin.MUSCLE_VARIANTS)}\``));
 });
 
 test('tiered effort: BRAIN high (orchestrator session model)', () => {

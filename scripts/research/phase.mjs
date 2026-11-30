@@ -40,6 +40,9 @@ const UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 // (best-effort, not a guarantee); do not merge.
 export const QUOTA_VOCAB_PIN = '2';
 export const QUOTA_POOL = Object.freeze(['opencode-go/beam-free']);
+export const QUOTA_MUSCLE_VARIANT = 'max';
+export const QUOTA_MUSCLE_VARIANTS = 'low|medium|high|xhigh|max';
+export const QUOTA_MUSCLE_PIN = `${QUOTA_POOL[0]}#${QUOTA_MUSCLE_VARIANT}`;
 export const QUOTA_FALLBACK = null; // dynamic via resolveQuotaFallback(sessionModel, account); no hardcoded model
 export const QUOTA_ALLOWED_MODELS = Object.freeze([...QUOTA_POOL]);
 export const QUOTA_ALLOWED_ACCOUNTS = Object.freeze([
@@ -1597,7 +1600,7 @@ export const recordQuotaCooldownOnFailure = (event, root) => {
         return { handled: false };
       }
     }
-    const defaultEffort = variant || (safeModel === 'opencode-go/beam-free' ? 'max' : 'medium');
+    const defaultEffort = variant || (QUOTA_POOL.includes(safeModel) ? QUOTA_MUSCLE_VARIANT : 'medium');
     const effort = event.effort ?? input.effort ?? result.effort ?? defaultEffort;
     const thinking = event.thinking ?? input.thinking ?? result.thinking ?? null;
     let safeAccount = null;
@@ -2537,7 +2540,10 @@ export const probeQuotaPinnedModel = (input, opts = {}) => {
   const targetBare = String(rawTarget || '').split('#')[0];
   const failProbe = (reason) => ({ ok: false, allowed: false, id: targetBare, reason, costZero: false, toolCall: false, capsProven: false });
   try {
-    if (!targetBare || _quotaLiveIsSecretLike(targetBare) || isDeniedQuotaModel(targetBare) || !QUOTA_POOL.includes(targetBare)) {
+    const allowedTarget = options.allowUnpinned === true
+      ? (isSafeQuotaModel(targetBare) && /^opencode-go\/.+-(free|contributor)$/.test(targetBare))
+      : QUOTA_POOL.includes(targetBare);
+    if (!targetBare || _quotaLiveIsSecretLike(targetBare) || isDeniedQuotaModel(targetBare) || !allowedTarget) {
       return failProbe('probe-target-denied');
     }
     const entries = _extractQuotaProbeEntries(input);

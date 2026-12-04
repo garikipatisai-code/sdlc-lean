@@ -181,7 +181,7 @@ test('variant-aware cooling: bare-id cooldown skips the #variant entry', () => {
 
 test('single-link pin: variant self-hop returns null', () => {
   assert.equal(phase.QUOTA_POOL.length, 1);
-  assert.equal(phase.QUOTA_MUSCLE_PIN, `${phase.QUOTA_POOL[0]}#${phase.QUOTA_MUSCLE_VARIANT}`);
+  assert.equal(phase.QUOTA_MUSCLE_PIN, phase.QUOTA_POOL[0]);
   assert.equal(phase.resolveNextFreeLink(phase.QUOTA_POOL, phase.QUOTA_MUSCLE_PIN), null);
 });
 

@@ -18,12 +18,13 @@ description: Use when about to claim work is complete, fixed, or passing, before
 4. Spec/plan mapping: every requirement traces to a task with evidence.
 5. Spec gate: `node scripts/spec-check.mjs verify --require-active` exits 0 with
    the same plan hash approved at the start; no out-of-scope files in the diff.
-6. Diff self-review: `git diff` read end to end — no strays, no secrets, no debug leftovers.
+6. Diff self-review since last deploy/ref: `git diff <deploy-ref>...HEAD` (or full diff) read end to end — no strays, no secrets, no debug leftovers.
 
 Test integrity. Never weaken, skip, delete, or rewrite a test/assertion, snapshot, fixture, or lint rule to pass; a changed assertion is a behavior change requiring approval.
 
 If any item fails, fix and re-run from step 1. Report evidence inline
 (command + outcome), never "should be passing" or "tests pass" without the run.
+Verdict (one line): `SHIP` | `SHIP WITH FIXES` | `DO NOT SHIP` + blockers. Pre-ship scope = diff since last deploy ref. (wshobson e2e, https://github.com/wshobson/agents, 2025; anthropics webapp-testing, https://github.com/anthropics/skills, 2025)
 Do not close the gate until the evidence above is recorded; do not report done
 while `spec-check verify` fails.
 

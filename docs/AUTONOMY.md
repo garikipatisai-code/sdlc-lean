@@ -33,7 +33,7 @@ Console accounts are optional and only matter when the BRAIN session model runs
 there; no local config is needed. MUSCLE uses the opencode-go pin below, never
 a console account.
 Orchestrator stays UNPINNED (inherits the session
-model). MUSCLE workers pin the canonical `MUSCLE_PIN` (`POOL[0]#MUSCLE_VARIANT`) in their own frontmatter; the orchestrator does not override it,
+model). MUSCLE workers pin the canonical `MUSCLE_PIN` (`POOL[0][#VARIANT]`) in their own frontmatter; the orchestrator does not override it,
 ledger-tracked per dispatch.
 Paid link: MUSCLE never uses one; a paid BRAIN session model is allowed only with explicit spend approval + ask-to-extend.
 
@@ -49,7 +49,7 @@ account, not MUSCLE (confirmation, not setup):
 ## Quota-aware routing (pinned free MUSCLE link)
 
 Single link (frozen in `POOL` / `MUSCLE_PIN` inside `.opencode/plugins/sdlc-lean.js`; fail-closed cheap probe gate for `cost 0/0`, `tool_call`, caps; change pins via `npm run switch:muscle`):
-- Canonical `MUSCLE_PIN` (`POOL[0]#MUSCLE_VARIANT`, variants in `MUSCLE_VARIANTS`) — cost `0/0` (see `.opencode/agents/{explorer,implementer,test-writer}.md`).
+- Canonical `MUSCLE_PIN` (`POOL[0][#VARIANT]`, variants in `MUSCLE_VARIANTS`) — cost `0/0` (see `.opencode/agents/{explorer,implementer,test-writer}.md`).
 - then orchestrator's own session model (BRAIN fallback; cap + ask-to-extend; secrets never free). No other free model is a fallback.
 
 Selection is a single allowlist, deny-rest-by-default: only

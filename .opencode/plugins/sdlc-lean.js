@@ -1987,7 +1987,7 @@ export const recordHostEvidence = async (event, root) => {
 // (intentional duplication: V1/V2 compat + drift risk accepted over shared-module
 // coupling). No shared import (zero-dep). Tests pin all three copies.
 // CROSS-PIN (MUSCLE pin, QUOTA_VOCAB_PIN@2): POOL == QUOTA_POOL == FALLBACK_TRIO
-// == the single MUSCLE link 'opencode-go/beam-free'. No 3-tail, no
+// == the single MUSCLE link 'opencode-go/iceman-contributor-free'. No 3-tail, no
 // round-robin. A 429/provider-error on it → resolveNextFreeLink returns null →
 // stop + escalate; never substitute another free model, never auto-paid, never
 // silently downgrade quality. DENYLIST muse-spark-1.3 must match QUOTA_DENYLIST.
@@ -1995,10 +1995,10 @@ export const recordHostEvidence = async (event, root) => {
 // stricter SECRET_VALUE_RES + isSecretKey key-name guard. Patterns intentionally
 // differ (best-effort, not a guarantee); do not merge.
 export const QUOTA_VOCAB_PIN = '2';
-export const POOL = Object.freeze(['opencode-go/beam-free']);
-export const MUSCLE_VARIANT = 'max';
-export const MUSCLE_VARIANTS = 'low|medium|high|xhigh|max';
-export const MUSCLE_PIN = `${POOL[0]}#${MUSCLE_VARIANT}`;
+export const POOL = Object.freeze(['opencode-go/iceman-contributor-free']);
+export const MUSCLE_VARIANT = '';
+export const MUSCLE_VARIANTS = '';
+export const MUSCLE_PIN = MUSCLE_VARIANT ? `${POOL[0]}#${MUSCLE_VARIANT}` : POOL[0];
 export const FALLBACK = null; // dynamic via resolveFallback(sessionModel, account); no hardcoded model
 export const QUOTA_FALLBACK = FALLBACK; // alias kept in sync with scripts/research/phase.mjs (null, no hardcoded model)
 export const ACCOUNTS = Object.freeze(['console-openrouter', 'console-openrouter2', 'opencode-go']);
@@ -2012,7 +2012,7 @@ export const ACCOUNTS = Object.freeze(['console-openrouter', 'console-openrouter
 // prefix). Resolver returns identity only; caller checks cost/cap — a
 // paid session model is allowed ONLY with cap+ask (cap enforced at
 // dispatch, not here).
-// MUSCLE pin: POOL is a single link (opencode-go/beam-free). On
+// MUSCLE pin: POOL is a single link (opencode-go/iceman-contributor-free). On
 // 429/provider-error resolveNextFreeLink returns null → stop + escalate;
 // never substitute another free model, never auto-paid.
 // TTL/staleness (LOW): free discovery is cached for discovery only,

@@ -2,12 +2,17 @@
 description: Security audit with traced exploit paths, severity graded by exploitability
 mode: subagent
 # UNPINNED – dispatched per orchestrator routing (BRAIN session / MUSCLE free-first)
-temperature: 0.1
-permission:
-  edit: deny
-  bash: deny
-  task:
-    "*": deny
+# V1 fallback header: V1 hosts ignore V2 permissions – treat as edit deny/bash deny/task deny (fail-closed).
+permissions:
+  - action: edit
+    resource: "*"
+    effect: deny
+  - action: shell
+    resource: "*"
+    effect: deny
+  - action: task
+    resource: "*"
+    effect: deny
 ---
 
 > Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.

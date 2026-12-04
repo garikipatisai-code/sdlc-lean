@@ -2,15 +2,19 @@
 description: Reviews diffs for correctness, security, performance, and maintainability with confidence-filtered file:line findings
 mode: subagent
 # UNPINNED – dispatched per orchestrator routing (BRAIN session / MUSCLE free-first)
-temperature: 0.1
-permission:
-  # V1 scalar deny preserved verbatim (V1 compat: no path-glob here).
-  # Read-only test allowlist lives in runtime seam checkReviewerBash
-  # (node --test, git diff/status/log only); all other bash still denied.
-  edit: deny
-  bash: deny
-  task:
-    "*": deny
+# V1 fallback header: V1 hosts ignore V2 permissions – treat as edit deny/bash deny/task deny (fail-closed).
+# Read-only test allowlist lives in runtime seam checkReviewerBash
+# (node --test, git diff/status/log only); all other bash still denied.
+permissions:
+  - action: edit
+    resource: "*"
+    effect: deny
+  - action: shell
+    resource: "*"
+    effect: deny
+  - action: task
+    resource: "*"
+    effect: deny
 ---
 
 > Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.

@@ -21,7 +21,7 @@ test('pool is exactly the single pinned free model', () => {
   assert.equal(tracker.isSecretLike(tracker.POOL[0]), false);
   assert.equal(Object.isFrozen(tracker.POOL), true);
   assert.equal(tracker.QUOTA_VOCAB_PIN, '2');
-  assert.equal(tracker.MUSCLE_PIN, `${tracker.POOL[0]}#${tracker.MUSCLE_VARIANT}`);
+  assert.equal(tracker.MUSCLE_PIN, tracker.POOL[0]);
 });
 
 test('fallback is dynamic (no hardcoded muse literal): null default, resolver round-trip, denylist/bare/paid rejected', () => {
@@ -241,7 +241,7 @@ test('T3 single-link cooldown + ledger model+account+effort on canonical MUSCLE_
     assert.equal(ledgerLines.length, 1);
     assert.equal(ledgerLines[0].model, bare);
     assert.equal(ledgerLines[0].account, account);
-    assert.equal(ledgerLines[0].effort, tracker.MUSCLE_VARIANT);
+    assert.equal(ledgerLines[0].effort, tracker.MUSCLE_VARIANT || 'medium');
     assert.equal(ledgerLines[0].outcome, 'cooldown');
 
     assert.equal(tracker.resolveNextFreeLink(tracker.POOL, tracker.MUSCLE_PIN, { stateDir }), null);
@@ -257,7 +257,7 @@ test('T3 single-link cooldown + ledger model+account+effort on canonical MUSCLE_
       assert.equal(prov.escalated, true);
       const ledger2 = fs.readFileSync(tracker.dispatchLedgerPath(path.join(dir2, '.sdlc')), 'utf8')
         .trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
-      assert.equal(ledger2[0].effort, tracker.MUSCLE_VARIANT);
+      assert.equal(ledger2[0].effort, tracker.MUSCLE_VARIANT || 'medium');
     } finally {
       fs.rmSync(dir2, { recursive: true, force: true });
     }

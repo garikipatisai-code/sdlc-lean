@@ -2,13 +2,17 @@
 description: Investigates one research sub-question on the web and returns distilled, cited findings - spawn in parallel for independent sub-questions
 mode: subagent
 # UNPINNED – dispatched per orchestrator routing (BRAIN session / MUSCLE free-first)
-temperature: 0.2
-permission:
-  # V1 scalar permission; test-writer uses V2 permissions. Both enforced via tests.
-  edit: deny
-  bash: deny
-  task:
-    "*": deny
+# V1 fallback header: V1 hosts ignore V2 permissions – treat as edit deny/bash deny/task deny (fail-closed).
+permissions:
+  - action: edit
+    resource: "*"
+    effect: deny
+  - action: shell
+    resource: "*"
+    effect: deny
+  - action: task
+    resource: "*"
+    effect: deny
 ---
 
 > Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.

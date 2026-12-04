@@ -20,7 +20,7 @@ const copyRepoSubset = (t) => {
   return dir;
 };
 
-test('parseMuscleSpec validates <account>/<id>#<variant> and refuses unsafe/bare/denied specs', () => {
+test('parseMuscleSpec validates <account>/<id> (bare or #variant) and refuses unsafe/denied specs', () => {
   const parsed = switcher.parseMuscleSpec('opencode-go/hy4-flash-free#high', 'none|high');
   assert.deepEqual(parsed, {
     bareId: 'opencode-go/hy4-flash-free',
@@ -30,9 +30,17 @@ test('parseMuscleSpec validates <account>/<id>#<variant> and refuses unsafe/bare
     pin: 'opencode-go/hy4-flash-free#high',
   });
 
+  const bare = switcher.parseMuscleSpec('opencode-go/beam-free');
+  assert.deepEqual(bare, {
+    bareId: 'opencode-go/beam-free',
+    account: 'opencode-go',
+    variant: '',
+    variants: '',
+    pin: 'opencode-go/beam-free',
+  });
+
   for (const bad of [
     '',
-    'opencode-go/beam-free',
     'beam-free#max',
     'openai/gpt-oss-120b#high',
     'opencode-go/muse-spark-1.3#high',
@@ -74,7 +82,7 @@ test('switchMuscle dry-run validates probe and leaves files untouched', async (t
   });
   assert.equal(res.dryRun, true);
   assert.equal(res.pin, 'opencode-go/hy4-flash-free#high');
-  assert.equal(res.files.length, 7);
+  assert.equal(res.files.length, 8);
   assert.equal(fs.readFileSync(path.join(tmp, '.opencode/agents/implementer.md'), 'utf8'), before);
 });
 
@@ -93,7 +101,7 @@ test('switchMuscle switches pin end-to-end in temp repo and parity tests pass wi
     verify: false,
   });
   assert.equal(res.pin, 'opencode-go/hy4-flash-free#high');
-  assert.equal(res.files.length, 7);
+  assert.equal(res.files.length, 8);
 
   // Run the decoupled parity tests inside the switched temp repo — ZERO test edits!
   const testRun = spawnSync(

@@ -17,7 +17,7 @@ test('dynamic fallback exports exist and FALLBACK is null', () => {
   assert.equal(p.POOL.length, 1);
   assert.match(p.POOL[0], /^opencode-go\/.+-free$/);
   assert.equal(p.isSafeModel(p.POOL[0]), true);
-  assert.equal(p.MUSCLE_PIN, `${p.POOL[0]}#${p.MUSCLE_VARIANT}`);
+  assert.equal(p.MUSCLE_PIN, p.POOL[0]);
 });
 
 test('session-model resolve: allowlisted session returned', () => {

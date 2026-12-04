@@ -3,7 +3,7 @@
  * Single-command MUSCLE pin switcher for sdlc-lean.
  *
  * Validates `<account>/<model>#<variant>`, enforces the fail-closed cheap probe
- * gate (`cost 0/0`, `tool_call`, caps proven), atomically rewrites the 7 runtime
+ * gate (`cost 0/0`, `tool_call`, caps proven), atomically rewrites the 8 runtime
  * and agent files, and runs `npm run verify` (and optionally `npm run install:global`).
  */
 import fs from 'node:fs';
@@ -26,6 +26,7 @@ const TARGET_FILES = Object.freeze([
   '.opencode/agents/explorer.md',
   '.opencode/agents/implementer.md',
   '.opencode/agents/test-writer.md',
+  '.opencode/agents/debugger.md',
   '.opencode/agents/orchestrator.md',
 ]);
 
@@ -47,11 +48,12 @@ const replaceChecked = (text, regex, replacer, expectedCount, fileLabel, anchorD
 };
 
 /**
- * Parse and safety-validate a MUSCLE pin spec `<account>/<id>#<variant>`.
+ * Parse and safety-validate a MUSCLE pin spec `<account>/<id>` or `<account>/<id>#<variant>`.
+ * Variant is optional; when omitted/empty the pin is bare (no `#variant`).
  */
 export const parseMuscleSpec = (rawSpec, rawVariants = '') => {
   if (typeof rawSpec !== 'string' || rawSpec.trim() === '') {
-    throw new Error('Invalid MUSCLE spec: non-empty <account>/<id>#<variant> required');
+    throw new Error('Invalid MUSCLE spec: non-empty <account>/<id> or <account>/<id>#<variant> required');
   }
   const trimmed = rawSpec.trim();
   if (/\s/.test(trimmed)) {
@@ -62,11 +64,12 @@ export const parseMuscleSpec = (rawSpec, rawVariants = '') => {
   }
 
   const hashParts = trimmed.split('#');
-  if (hashParts.length !== 2 || !hashParts[0] || !hashParts[1]) {
-    throw new Error(`Invalid MUSCLE spec: expected <account>/<id>#<variant> (${trimmed})`);
+  if (hashParts.length > 2 || !hashParts[0]) {
+    throw new Error(`Invalid MUSCLE spec: expected <account>/<id> or <account>/<id>#<variant> (${trimmed})`);
   }
-  const [bareId, variant] = hashParts;
-  if (!VARIANT_RE.test(variant)) {
+  const bareId = hashParts[0];
+  const variant = hashParts.length === 2 ? hashParts[1] : '';
+  if (variant !== '' && !VARIANT_RE.test(variant)) {
     throw new Error(`Invalid MUSCLE variant: ${variant}`);
   }
 
@@ -92,7 +95,7 @@ export const parseMuscleSpec = (rawSpec, rawVariants = '') => {
       throw new Error(`Invalid variants list (whitespace not allowed): ${cleanVariants}`);
     }
     const list = cleanVariants.split('|').map((v) => v.trim());
-    if (list.some((v) => !VARIANT_RE.test(v))) {
+    if (list.some((v) => v !== '' && !VARIANT_RE.test(v))) {
       throw new Error(`Invalid variant token in variants list: ${cleanVariants}`);
     }
     if (!list.includes(variant)) {
@@ -106,7 +109,7 @@ export const parseMuscleSpec = (rawSpec, rawVariants = '') => {
     account,
     variant,
     variants,
-    pin: `${bareId}#${variant}`,
+    pin: variant ? `${bareId}#${variant}` : bareId,
   };
 };
 
@@ -129,7 +132,7 @@ const rewritePlugin = (text, { bareId, variant, variants }, fileLabel) => {
   );
   out = replaceChecked(
     out,
-    /(export const MUSCLE_VARIANT = ')[^']+(';)/,
+    /(export const MUSCLE_VARIANT = ')[^']*(';)/,
     `$1${variant}$2`,
     1,
     fileLabel,
@@ -137,7 +140,7 @@ const rewritePlugin = (text, { bareId, variant, variants }, fileLabel) => {
   );
   out = replaceChecked(
     out,
-    /(export const MUSCLE_VARIANTS = ')[^']+(';)/,
+    /(export const MUSCLE_VARIANTS = ')[^']*(';)/,
     `$1${variants}$2`,
     1,
     fileLabel,
@@ -173,7 +176,7 @@ const rewritePhase = (text, { bareId, variant, variants }, fileLabel) => {
   );
   out = replaceChecked(
     out,
-    /(export const QUOTA_MUSCLE_VARIANT = ')[^']+(';)/,
+    /(export const QUOTA_MUSCLE_VARIANT = ')[^']*(';)/,
     `$1${variant}$2`,
     1,
     fileLabel,
@@ -181,7 +184,7 @@ const rewritePhase = (text, { bareId, variant, variants }, fileLabel) => {
   );
   out = replaceChecked(
     out,
-    /(export const QUOTA_MUSCLE_VARIANTS = ')[^']+(';)/,
+    /(export const QUOTA_MUSCLE_VARIANTS = ')[^']*(';)/,
     `$1${variants}$2`,
     1,
     fileLabel,
@@ -209,7 +212,7 @@ const rewriteFreeModels = (text, { bareId, variant, variants }, fileLabel) => {
   );
   out = replaceChecked(
     out,
-    /(export const MUSCLE_VARIANT = ')[^']+(';)/,
+    /(export const MUSCLE_VARIANT = ')[^']*(';)/,
     `$1${variant}$2`,
     1,
     fileLabel,
@@ -217,7 +220,7 @@ const rewriteFreeModels = (text, { bareId, variant, variants }, fileLabel) => {
   );
   out = replaceChecked(
     out,
-    /(export const MUSCLE_VARIANTS = ')[^']+(';)/,
+    /(export const MUSCLE_VARIANTS = ')[^']*(';)/,
     `$1${variants}$2`,
     1,
     fileLabel,
@@ -230,6 +233,16 @@ const rewriteAgentFrontmatter = (text, { pin }, fileLabel) =>
   replaceChecked(text, /^(model:\s*)\S+$/m, `$1${pin}`, 1, fileLabel, 'agent frontmatter model');
 
 const rewriteOrchestrator = (text, { bareId, variant, variants, pin }, fileLabel) => {
+  const effortLine = variant
+    ? `- **MUSCLE** — \`${variant}\` reasoning effort: \`${pin}\` (model variants \`${variants}\`).`
+    : `- **MUSCLE** — variant-less (bare): \`${pin}\` (no \`#variant\`; cost 0/0).`;
+  const modelLine = variant
+    ? `Model: \`${pin}\` (variants\n  \`${variants}\`; cost 0/0).`
+    : `Model: \`${pin}\` (variant-less;\n  cost 0/0).`;
+  const hardshipLine = variant
+    ? `MUSCLE is already pinned at \`#${variant}\`, so hardship escalates the TASK to BRAIN instead of the effort knob.`
+    : `MUSCLE is variant-less (bare pin), so hardship escalates the TASK to BRAIN instead of an effort knob.`;
+
   let out = replaceChecked(
     text,
     /(exactly one free link:\s*`)[^`]+(`)/,
@@ -256,48 +269,48 @@ const rewriteOrchestrator = (text, { bareId, variant, variants, pin }, fileLabel
   );
   out = replaceChecked(
     out,
-    /(MUSCLE pin only \(`)[^`]+(`\))/,
-    `$1${pin}$2`,
+    /(MUSCLE pin only \(`)[^`]+(`[^)]*\))/,
+    `$1${pin}\`${variant ? ')' : ', variant-less)'}`,
     1,
     fileLabel,
     'MUSCLE pin only clause',
   );
   out = replaceChecked(
     out,
-    /(Model:\s*`)[^`]+(`\s*\(variants\s*\r?\n\s*`)[^`]+(`;\s*cost 0\/0\))/,
-    `$1${pin}$2${variants}$3`,
+    /Model:\s*`[^`]+`\s*\((?:variants\s*\r?\n\s*`[^`]+`|variant-less;?\s*\r?\n\s*)\s*cost 0\/0\)\./,
+    `${modelLine}`,
     1,
     fileLabel,
     'Tier MUSCLE summary line',
   );
   out = replaceChecked(
     out,
-    /(\|\s*(?:explorer \(maps\)|implementer|test-writer)\s*\|\s*MUSCLE\s*\|\s*`)[^`]+(`\s*\(single free link)/g,
+    /(\|\s*(?:explorer \(maps\)|implementer|test-writer|debugger)\s*\|\s*MUSCLE\s*\|\s*`)[^`]+(`\s*\(single free link)/g,
     `$1${pin}$2`,
-    3,
+    4,
     fileLabel,
     'Agent routing table MUSCLE rows',
   );
   out = replaceChecked(
     out,
-    /(MUSCLE is already pinned at\s*`#)[^`]+(`)/,
-    `$1${variant}$2`,
+    /MUSCLE (?:is already pinned at `#[^`]+`|is variant-less \(bare pin\)), so hardship escalates the TASK to BRAIN instead of (?:the effort knob|an effort knob)\./,
+    hardshipLine,
     1,
     fileLabel,
     'Hardship MUSCLE pinned variant note',
   );
   out = replaceChecked(
     out,
-    /(- \*\*MUSCLE\*\* — `)[^`]+(` reasoning effort: `)[^`]+(` \(model variants `)[^`]+(`\)\.)/,
-    `$1${variant}$2${pin}$3${variants}$4`,
+    /- \*\*MUSCLE\*\* — (?:`[^`]+` reasoning effort: `[^`]+` \(model variants `[^`]+`\)|variant-less \(bare\): `[^`]+` \(no `#variant`; cost 0\/0\))\./,
+    effortLine,
     1,
     fileLabel,
     'MUSCLE reasoning effort bullet',
   );
   out = replaceChecked(
     out,
-    /(MUSCLE pins `)[^`]+(` explicitly)/,
-    `$1${pin}$2`,
+    /(MUSCLE pins `)[^`]+(` explicitly)(?: \(variant-less\))?/,
+    `$1${pin}$2${variant ? '' : ' (variant-less)'}`,
     1,
     fileLabel,
     'Never max-by-default MUSCLE pin clause',
@@ -320,6 +333,7 @@ const REWRITERS = Object.freeze({
   '.opencode/agents/explorer.md': rewriteAgentFrontmatter,
   '.opencode/agents/implementer.md': rewriteAgentFrontmatter,
   '.opencode/agents/test-writer.md': rewriteAgentFrontmatter,
+  '.opencode/agents/debugger.md': rewriteAgentFrontmatter,
   '.opencode/agents/orchestrator.md': rewriteOrchestrator,
 });
 
@@ -362,7 +376,7 @@ export const switchMuscle = async (options = {}) => {
     }
   }
 
-  // Compute all 7 updates in memory before writing anything to disk.
+  // Compute all target updates in memory before writing anything to disk.
   const updates = [];
   for (const relPath of TARGET_FILES) {
     const absPath = path.join(root, relPath);
@@ -438,7 +452,7 @@ const parseCliArgs = (argv) => {
 const printHelp = () => {
   console.log(
     [
-      'Usage: node scripts/switch-muscle.mjs <account>/<id>#<variant> [options]',
+      'Usage: node scripts/switch-muscle.mjs <account>/<id>[#variant] [options]',
       '',
       'Options:',
       '  --variants <v1|v2>   Pipe-separated variants including <variant>',

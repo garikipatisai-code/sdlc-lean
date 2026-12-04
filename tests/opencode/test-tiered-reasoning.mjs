@@ -26,10 +26,12 @@ test('tiered effort: never max by default (429 risk)', () => {
 });
 
 test('tiered effort: MUSCLE effort & variants match canonical MUSCLE_PIN', () => {
-  assert.ok(plugin.MUSCLE_PIN && plugin.MUSCLE_VARIANT && plugin.MUSCLE_VARIANTS, 'canonical MUSCLE constants exported');
-  const lineRe = new RegExp(`\\*\\*MUSCLE\\*\\* — \`${esc(plugin.MUSCLE_VARIANT)}\` reasoning effort: \`${esc(plugin.MUSCLE_PIN)}\``);
-  assert.match(orchestrator, lineRe);
-  assert.match(orchestrator, new RegExp(`variants \`${esc(plugin.MUSCLE_VARIANTS)}\``));
+  assert.equal(typeof plugin.MUSCLE_PIN, 'string');
+  assert.equal(typeof plugin.MUSCLE_VARIANT, 'string');
+  assert.equal(typeof plugin.MUSCLE_VARIANTS, 'string');
+  assert.ok(plugin.MUSCLE_PIN, 'canonical MUSCLE_PIN exported');
+  assert.equal(plugin.MUSCLE_PIN, plugin.POOL[0], 'MUSCLE_PIN must be bare POOL[0] (no #variant)');
+  assert.match(orchestrator, /MUSCLE is variant-less \(bare pin\)/);
 });
 
 test('tiered effort: BRAIN high (orchestrator session model)', () => {

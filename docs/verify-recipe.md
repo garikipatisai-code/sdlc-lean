@@ -11,7 +11,7 @@ node scripts/spec-check.mjs verify --require-active   # active spec gate: no dri
 
 Routing verify (free-only, no paid — live smoke is opt-in, never required for completion claims):
 
-Single pinned link: `MUSCLE_PIN` (`POOL[0]#MUSCLE_VARIANT` in `.opencode/plugins/sdlc-lean.js`, cost 0/0; change via `npm run switch:muscle`).
+Single pinned link: `MUSCLE_PIN` (`POOL[0][#VARIANT]` in `.opencode/plugins/sdlc-lean.js`, cost 0/0; change via `npm run switch:muscle`).
 `POOL == QUOTA_POOL == FALLBACK_TRIO` (`QUOTA_VOCAB_PIN@2`); no round-robin, no dispatch-time discovery, no dynamic free-first selection.
 Fallback: orchestrator session model (BRAIN; admission + explicit spend approval + ask-to-extend; secrets never free; no approval → stop + escalate). No other free model is a fallback.
 Trigger `429`/`provider-error` only (billing codes never trigger):

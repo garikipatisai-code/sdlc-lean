@@ -73,22 +73,34 @@ test('critic gate: skipped gates recorded as debt + retro-sweep', () => {
 
 test('reviewer frontmatter: code-reviewer edit/bash/task deny', () => {
   const { yaml } = frontmatter('.opencode/agents/code-reviewer.md');
-  const permission = section(yaml, 'permission');
-  assert.equal(entry(permission, 'edit'), 'deny', 'code-reviewer edit must be deny');
-  assert.equal(entry(permission, 'bash'), 'deny', 'code-reviewer bash must be deny');
-  const task = map(permission, 'task');
-  assert.ok(task, 'code-reviewer task map present');
-  assert.equal(task['*'], 'deny', 'code-reviewer task "*" must be deny');
+  const permissions = section(yaml, 'permissions');
+  const effect = (action) => {
+    const i = permissions.findIndex((l) => l.trim() === `- action: ${action}`);
+    assert.ok(i >= 0, `code-reviewer missing action ${action}`);
+    const block = permissions.slice(i, i + 3).join('\n');
+    assert.match(block, /resource:\s*"\*"/, `code-reviewer ${action} resource must be "*"`);
+    const m = block.match(/effect:\s*(\w+)/);
+    return m ? m[1] : null;
+  };
+  assert.equal(effect('edit'), 'deny', 'code-reviewer edit must be deny');
+  assert.equal(effect('shell'), 'deny', 'code-reviewer shell must be deny');
+  assert.equal(effect('task'), 'deny', 'code-reviewer task must be deny');
 });
 
 test('reviewer frontmatter: security-reviewer edit/bash/task deny', () => {
   const { yaml } = frontmatter('.opencode/agents/security-reviewer.md');
-  const permission = section(yaml, 'permission');
-  assert.equal(entry(permission, 'edit'), 'deny', 'security-reviewer edit must be deny');
-  assert.equal(entry(permission, 'bash'), 'deny', 'security-reviewer bash must be deny');
-  const task = map(permission, 'task');
-  assert.ok(task, 'security-reviewer task map present');
-  assert.equal(task['*'], 'deny', 'security-reviewer task "*" must be deny');
+  const permissions = section(yaml, 'permissions');
+  const effect = (action) => {
+    const i = permissions.findIndex((l) => l.trim() === `- action: ${action}`);
+    assert.ok(i >= 0, `security-reviewer missing action ${action}`);
+    const block = permissions.slice(i, i + 3).join('\n');
+    assert.match(block, /resource:\s*"\*"/, `security-reviewer ${action} resource must be "*"`);
+    const m = block.match(/effect:\s*(\w+)/);
+    return m ? m[1] : null;
+  };
+  assert.equal(effect('edit'), 'deny', 'security-reviewer edit must be deny');
+  assert.equal(effect('shell'), 'deny', 'security-reviewer shell must be deny');
+  assert.equal(effect('task'), 'deny', 'security-reviewer task must be deny');
 });
 
 test('reviewer body: no commands no fixes', () => {

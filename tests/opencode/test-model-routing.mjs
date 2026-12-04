@@ -23,7 +23,7 @@ const BRAIN_ROLES = [
   'security-reviewer',
 ];
 
-const MUSCLE_ROLES = ['explorer (maps)', 'implementer', 'test-writer'];
+const MUSCLE_ROLES = ['explorer (maps)', 'implementer', 'test-writer', 'debugger'];
 
 const FREE_IDS = ['crouton', 'beam-free', 'hy4-flash-free', 'iceman', 'super-vl-free', 'super-vl:free', 'muse-spark', 'muse-spark-1.3', 'muse-spark-1.3-contributor'];
 
@@ -79,7 +79,7 @@ test('MUSCLE rows pin canonical MUSCLE_PIN with BRAIN fallback only', () => {
   assert.match(bare, /^opencode-go\/.+-free$/, 'POOL[0] must be a qualified opencode-go free model');
   assert.equal(plugin.isSafeModel(bare), true, 'POOL[0] must pass isSafeModel');
   assert.equal(plugin.isDeniedModel(bare), false, 'POOL[0] must not be denied');
-  assert.ok(plugin.MUSCLE_PIN && plugin.MUSCLE_PIN.startsWith(`${bare}#`), 'MUSCLE_PIN must carry #variant');
+  assert.equal(plugin.MUSCLE_PIN, bare, 'MUSCLE_PIN must be bare (no #variant)');
 
   const section = doc.slice(doc.indexOf('## Model routing table'));
   const muscleRows = section.split('\n').filter((l) => /\|\s*MUSCLE\s*\|/.test(l));
@@ -100,7 +100,7 @@ test('orchestrator.md single-link routing aligns with POOL and excludes retired 
   const [bare] = plugin.POOL;
   assert.ok(doc.includes(`exactly one free link: \`${bare}\``), `orchestrator.md must declare ${bare}`);
   assert.ok(doc.includes(`the only eligible free model is \`${bare}\``), `orchestrator.md allowlist must name ${bare}`);
-  assert.ok(doc.includes(`MUSCLE pin only (\`${plugin.MUSCLE_PIN}\`)`), `orchestrator.md must pin ${plugin.MUSCLE_PIN}`);
+  assert.ok(doc.includes('MUSCLE pin only') && doc.includes(`\`${plugin.MUSCLE_PIN}\``), `orchestrator.md must pin ${plugin.MUSCLE_PIN}`);
   const allFreeStems = ['hy4-flash-free', 'beam-free', 'crouton-alpha-free', 'iceman-contributor-free', 'longcat-2.5-free'];
   for (const other of allFreeStems.filter((id) => !bare.includes(id))) {
     assert.ok(!doc.includes(other), `orchestrator.md must not keep stale pin reference: ${other}`);

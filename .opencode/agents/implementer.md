@@ -1,14 +1,19 @@
 ---
 description: Executes one plan task with TDD, self-review, and evidence reporting
 mode: subagent
-model: opencode-go/beam-free#max
+model: opencode-go/iceman-contributor-free
 # MUSCLE pin — single free link; must match POOL/QUOTA_POOL/FALLBACK_TRIO
-temperature: 0.2
-permission:
-  edit: allow
-  bash: allow
-  task:
-    "*": deny
+# V1 fallback header: V1 hosts ignore V2 permissions – treat as edit allow/bash allow/task deny (fail-closed).
+permissions:
+  - action: edit
+    resource: "*"
+    effect: allow
+  - action: shell
+    resource: "*"
+    effect: allow
+  - action: task
+    resource: "*"
+    effect: deny
 ---
 
 > Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.

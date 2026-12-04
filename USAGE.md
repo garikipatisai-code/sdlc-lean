@@ -232,7 +232,7 @@ node scripts/spec-check.mjs approve docs/plans/<slug>.md --machine --envelope <e
 | `code-reviewer` | 4-pass diff review |
 | `security-reviewer` | Exploitability-ranked findings |
 
-Subagents inherit your configured model unless their frontmatter pins one; the three MUSCLE agents pin the canonical `MUSCLE_PIN` (`POOL[0]#MUSCLE_VARIANT`). Invoke one directly with `@explorer`
+Subagents inherit your configured model unless their frontmatter pins one; the three MUSCLE agents pin the canonical `MUSCLE_PIN` (`POOL[0][#VARIANT]`). Invoke one directly with `@explorer`
 or let a pipeline dispatch it.
 
 ## 6. Customize
@@ -257,7 +257,7 @@ Restrict skills per agent (in `opencode.json`):
 
 BRAIN is the `orchestrator` session model (UNPINNED, inherits session). Reviewers (`code-reviewer`, `security-reviewer`), `planner`, `researcher` synthesis, and brainstorming facilitation run on BRAIN; cap + ask-to-extend, secrets NEVER to any free endpoint. MUSCLE is one pinned free link for `explorer` maps and `implementer` / `test-writer` execution with thick briefs:
 
-1. The canonical `MUSCLE_PIN` (`POOL[0]#MUSCLE_VARIANT` in `.opencode/plugins/sdlc-lean.js`, mirrored in `QUOTA_POOL` / `FALLBACK_TRIO`, `QUOTA_VOCAB_PIN@2`) — the only free link; no round-robin, no dispatch-time discovery. Switch all runtime and agent files atomically via `npm run switch:muscle`.
+1. The canonical `MUSCLE_PIN` (`POOL[0][#VARIANT]` in `.opencode/plugins/sdlc-lean.js`; bare when `VARIANT` is `''`, so `MUSCLE_PIN=POOL[0]`; mirrored in `QUOTA_POOL` / `FALLBACK_TRIO`, `QUOTA_VOCAB_PIN@2`) — the only free link; no round-robin, no dispatch-time discovery. Switch all runtime and agent files atomically via `npm run switch:muscle`.
 2. `429` / provider-error → `resolveNextFreeLink` returns null → stop + escalate; never substitute another free model, never silently downgrade.
 3. Paid fallback = orchestrator's own model only (admission + explicit spend approval + ask-to-extend; secrets never free).
 

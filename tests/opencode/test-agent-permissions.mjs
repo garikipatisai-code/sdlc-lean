@@ -79,40 +79,53 @@ const WORKERS = [
   'planner',
   'implementer',
   'test-writer',
+  'debugger',
   'code-reviewer',
   'security-reviewer',
 ];
 
-test('explorer.md: read-only reconnaissance (edit deny, bash ask)', () => {
+test('explorer.md: V2 read-only reconnaissance (edit deny, shell ask, task deny)', () => {
   const { yaml } = frontmatter('.opencode/agents/explorer.md');
-  const permission = section(yaml, 'permission');
-  assert.equal(entry(permission, 'edit'), 'deny', 'explorer.md: permission.edit must be deny');
-  assert.equal(entry(permission, 'bash'), 'ask', 'explorer.md: permission.bash must be ask');
-  const task = map(permission, 'task');
-  assert.ok(task, 'explorer.md: permission.task dispatch map must stay present');
-  assert.equal(task['*'], 'deny', 'explorer.md: permission.task "*" must stay deny');
+  assert.equal(top(yaml, 'permission'), null, 'explorer.md: V1 singular "permission:" must not be used');
+  const permissions = section(yaml, 'permissions');
+  assert.deepEqual(
+    rules(permissions),
+    [
+      { action: 'edit', resource: '*', effect: 'deny' },
+      { action: 'shell', resource: '*', effect: 'ask' },
+      { action: 'task', resource: '*', effect: 'deny' },
+    ],
+    'explorer.md: permissions must be edit "*" deny, then shell "*" ask, then task "*" deny',
+  );
 });
 
 
-test('leaves (V1): task "*" deny — no delegation from workers', () => {
+test('leaves (V2): task "*" deny — no delegation from workers', () => {
   for (const leaf of ['implementer', 'explorer', 'planner', 'researcher', 'code-reviewer', 'security-reviewer']) {
     const { yaml } = frontmatter(`.opencode/agents/${leaf}.md`);
-    const permission = section(yaml, 'permission');
-    const task = map(permission, 'task');
-    assert.ok(task, `${leaf}.md: permission.task dispatch map must be present`);
-    assert.equal(task['*'], 'deny', `${leaf}.md: permission.task "*" must be deny`);
+    assert.equal(top(yaml, 'permission'), null, `${leaf}.md: V1 singular "permission:" must not be used`);
+    const permissions = section(yaml, 'permissions');
+    const taskRule = rules(permissions).find((r) => r.action === 'task' && r.resource === '*');
+    assert.ok(taskRule, `${leaf}.md: permissions must include a task "*" rule`);
+    assert.equal(taskRule.effect, 'deny', `${leaf}.md: permissions task "*" must be deny`);
   }
 });
 
-test('orchestrator.md: dispatches workers but never edits', () => {
+test('orchestrator.md: V2 dispatches workers but never edits', () => {
   const { yaml } = frontmatter('.opencode/agents/orchestrator.md');
-  const permission = section(yaml, 'permission');
-  assert.equal(entry(permission, 'edit'), 'deny', 'orchestrator.md: permission.edit must be deny');
-  const task = map(permission, 'task');
-  assert.ok(task, 'orchestrator.md: permission.task dispatch map must stay present');
-  assert.equal(task['*'], 'deny', 'orchestrator.md: permission.task "*" must stay deny');
-  const missing = WORKERS.filter((worker) => task[worker] !== 'allow');
-  assert.deepEqual(missing, [], `orchestrator.md: permission.task must still allow ${missing.join(', ')}`);
+  assert.equal(top(yaml, 'permission'), null, 'orchestrator.md: V1 singular "permission:" must not be used');
+  const permissions = section(yaml, 'permissions');
+  const parsed = rules(permissions);
+  const editRule = parsed.find((r) => r.action === 'edit' && r.resource === '*');
+  assert.ok(editRule, 'orchestrator.md: permissions must include an edit "*" rule');
+  assert.equal(editRule.effect, 'deny', 'orchestrator.md: permission.edit must be deny');
+  const taskDeny = parsed.find((r) => r.action === 'task' && r.resource === '*');
+  assert.ok(taskDeny, 'orchestrator.md: permissions must include a task "*" rule');
+  assert.equal(taskDeny.effect, 'deny', 'orchestrator.md: permissions task "*" must stay deny');
+  const missing = WORKERS.filter(
+    (worker) => !parsed.some((r) => r.action === 'task' && r.resource === worker && r.effect === 'allow'),
+  );
+  assert.deepEqual(missing, [], `orchestrator.md: permissions task must still allow ${missing.join(', ')}`);
 });
 
 test('test-writer.md: V2 test-only edit scope', () => {
@@ -235,7 +248,7 @@ test('Phase C T3 seam pin: tasks 1-2 intact plus hooks unwired', async () => {
 test('T2 pins: MUSCLE pinned to single free link, BRAIN + orchestrator UNPINNED', async () => {
   const plugin = await import('../../.opencode/plugins/sdlc-lean.js');
   const BRAIN = ['researcher', 'planner', 'code-reviewer', 'security-reviewer'];
-  const MUSCLE = ['explorer', 'implementer', 'test-writer'];
+  const MUSCLE = ['explorer', 'implementer', 'test-writer', 'debugger'];
   assert.equal(plugin.POOL.length, 1, 'POOL must hold exactly one free MUSCLE link');
   const [bare] = plugin.POOL;
   assert.match(bare, /^opencode-go\/.+-free$/, 'POOL[0] must be a qualified opencode-go free link');
@@ -243,7 +256,7 @@ test('T2 pins: MUSCLE pinned to single free link, BRAIN + orchestrator UNPINNED'
   assert.equal(plugin.isDeniedModel(bare), false, 'POOL[0] must not be denylisted');
   assert.equal(plugin.isSecretLike(bare), false, 'POOL[0] must not be secret-like');
   const PIN = plugin.MUSCLE_PIN;
-  assert.ok(PIN && PIN.startsWith(`${bare}#`), `MUSCLE_PIN (${PIN}) must match POOL[0]#<variant>`);
+  assert.equal(PIN, bare, `MUSCLE_PIN (${PIN}) must equal bare POOL[0] (${bare})`);
   // BRAIN roles stay UNPINNED: no model: and UNPINNED marker present.
   for (const agent of BRAIN) {
     const { yaml } = frontmatter(`.opencode/agents/${agent}.md`);
@@ -262,14 +275,14 @@ test('T2 pins: MUSCLE pinned to single free link, BRAIN + orchestrator UNPINNED'
   }
   const agentsDir = path.join(root, '.opencode', 'agents');
   // No static implementer-free-* pins remain; MUSCLE pins live only in the
-  // three base agent frontmatter lines (explorer/implementer/test-writer).
+  // four MUSCLE agent frontmatter lines (explorer/implementer/test-writer/debugger).
   const SURVIVING_PINS = [];
   const frees = fs
     .readdirSync(agentsDir)
     .filter((f) => f.startsWith('implementer-free-') && f.endsWith('.md'))
     .sort();
   assert.deepEqual(frees, [...SURVIVING_PINS].sort(), 'no static implementer-free-* pins may remain');
-  // No static model pin outside the 3 MUSCLE agents.
+  // No static model pin outside the 4 MUSCLE agents.
   const ALLOWED_PINNED = new Set([...MUSCLE.map((a) => `${a}.md`), ...SURVIVING_PINS]);
   for (const f of fs.readdirSync(agentsDir)) {
     if (!f.endsWith('.md') || ALLOWED_PINNED.has(f)) continue;
@@ -277,7 +290,7 @@ test('T2 pins: MUSCLE pinned to single free link, BRAIN + orchestrator UNPINNED'
     const fm = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
     assert.ok(fm, `${f}: missing frontmatter`);
     for (const line of fm[1].split(/\r?\n/)) {
-      assert.ok(!/^model:/.test(line), `${f}: static model pin forbidden outside the 3 MUSCLE agents`);
+      assert.ok(!/^model:/.test(line), `${f}: static model pin forbidden outside the 4 MUSCLE agents`);
     }
   }
 });

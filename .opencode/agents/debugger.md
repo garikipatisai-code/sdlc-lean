@@ -2,6 +2,7 @@
 description: Reproduces bugs with a failing command or test first, reports root-cause evidence, and hands the fix to implementer (no edits)
 mode: subagent
 model: opencode-go/iceman-contributor-free
+steps: 10
 # MUSCLE pin — single free link; must match POOL/QUOTA_POOL/FALLBACK_TRIO
 # V1 fallback header: V1 hosts ignore V2 permissions – treat as edit deny/bash allow/task deny (fail-closed).
 permissions:

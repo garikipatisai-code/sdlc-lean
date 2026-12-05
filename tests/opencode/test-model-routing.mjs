@@ -76,7 +76,7 @@ test('MUSCLE tier declared free-first with cap fallback', () => {
 test('MUSCLE rows pin canonical MUSCLE_PIN with BRAIN fallback only', () => {
   assert.equal(plugin.POOL.length, 1, 'POOL must have exactly 1 free pin');
   const [bare] = plugin.POOL;
-  assert.match(bare, /^opencode-go\/.+-free$/, 'POOL[0] must be a qualified opencode-go free model');
+  assert.match(bare, /^(opencode-go\/.+-(free|contributor)|console-openrouter2?\/.*:free)$/, 'POOL[0] must be a qualified opencode-go free model');
   assert.equal(plugin.isSafeModel(bare), true, 'POOL[0] must pass isSafeModel');
   assert.equal(plugin.isDeniedModel(bare), false, 'POOL[0] must not be denied');
   assert.equal(plugin.MUSCLE_PIN, bare, 'MUSCLE_PIN must be bare (no #variant)');

@@ -2024,7 +2024,7 @@ export const main = (argv = process.argv.slice(2), io = {}) => {
         const sep = text.endsWith('\n') ? '' : '\n';
         // Minimal header (#, Task, Verify) + one numeric row. The Verify cell
         // is a placeholder the author must replace before close.
-        next = `${text}${sep}\n# | Task | Verify\n|---|:---:|---|\n| 1 | | npm run verify |\n`;
+        next = `${text}${sep}\n| # | Task | Verify |\n|---|---|---|\n| 1 | | npm run verify |\n`;
       }
       // Validate from memory before mutating: parsePlanText (frontmatter),
       // parsePlanTasks (task table, never silently dropped), and the spec

@@ -9,7 +9,7 @@ const TRIO = [...FALLBACK_TRIO];
 test('FALLBACK_TRIO is a frozen copy matching canonical POOL pin', () => {
   assert.ok(Object.isFrozen(FALLBACK_TRIO));
   assert.equal(FALLBACK_TRIO.length, 1);
-  assert.match(FALLBACK_TRIO[0], /^opencode-go\/.+-free$/);
+  assert.match(FALLBACK_TRIO[0], /^(opencode-go\/.+-(free|contributor)|console-openrouter2?\/.*:free)$/);
   assert.deepEqual([...FALLBACK_TRIO], [...POOL]);
   assert.equal(MUSCLE_VARIANT, PLUGIN_VARIANT);
   assert.equal(MUSCLE_PIN, PLUGIN_MUSCLE_PIN);

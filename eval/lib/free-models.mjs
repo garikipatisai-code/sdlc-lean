@@ -10,12 +10,12 @@
 // falls back to a copy of FALLBACK_TRIO. Models not on the allowlist are
 // denied (deny-rest-by-default).
 // CROSS-PIN (MUSCLE pin, QUOTA_VOCAB_PIN@2): FALLBACK_TRIO == POOL ==
-// QUOTA_POOL == the single MUSCLE link 'opencode-go/iceman-contributor-free'. No
+// QUOTA_POOL == the single MUSCLE link 'console-openrouter2/baidu/ernie-5.5-flash-preview:free'. No
 // 3-tail, no round-robin. No shared import (zero-dep/V1+V2 compat). A
 // 429/provider-error on the link → resolveNextFreeLink returns null → stop +
 // escalate; never substitute another free model, never auto-paid.
 export const QUOTA_VOCAB_PIN = '2';
-export const FALLBACK_TRIO = Object.freeze(['opencode-go/iceman-contributor-free']);
+export const FALLBACK_TRIO = Object.freeze(['console-openrouter2/baidu/ernie-5.5-flash-preview:free']);
 export const MUSCLE_VARIANT = '';
 export const MUSCLE_VARIANTS = '';
 export const MUSCLE_PIN = MUSCLE_VARIANT ? `${FALLBACK_TRIO[0]}#${MUSCLE_VARIANT}` : FALLBACK_TRIO[0];
@@ -91,11 +91,12 @@ function hasUnknownNonZero(value) {
 function isAllowlisted(id) {
   if (!id || typeof id !== 'string') return false;
   if (FALLBACK_TRIO.includes(id)) return true;
+  if (/^console-openrouter2?\/.*:free$/.test(id)) return true;
   const suffix = id.startsWith('opencode-go/') ? id.slice(12) : id;
   if (ALLOW_EXACT.has(suffix)) return true;
   return ALLOW_PREFIX.some((p) => {
-    // REQ-4: stems match only with a -free/:free suffix; bare stem (suffix === p)
-    // is denied so 'beam'/'iceman' without -free/:free cannot squat the prefix.
+    // REQ-4: stems match only with a -free/:free/-contributor suffix; bare stem (suffix === p)
+    // is denied so 'beam'/'iceman' without -free/:free/-contributor cannot squat the prefix.
     if (
       !suffix.startsWith(p + '-') &&
       !suffix.startsWith(p + '/') &&
@@ -103,7 +104,7 @@ function isAllowlisted(id) {
     ) {
       return false;
     }
-    return suffix.endsWith('-free') || suffix.endsWith(':free');
+    return suffix.endsWith('-free') || suffix.endsWith(':free') || suffix.endsWith('-contributor');
   });
 }
 

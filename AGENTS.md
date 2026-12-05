@@ -1,30 +1,27 @@
 # AGENTS.md — sdlc-lean repo conventions
 
-This repo ships an OpenCode SDLC suite. It is also the fallback ruleset:
-keep this file short — it loads as context.
+OpenCode SDLC suite. Source of truth: `.opencode/` + `scripts/`. Keep this file short (loaded as context).
 
 ## Structure
 
-- `.opencode/skills/<name>/SKILL.md` — one skill per dir, `name` == dir, `Use when...` descriptions only.
-- `.opencode/agents/*.md` — agents (`mode: subagent` workers; `orchestrator` is the `mode: primary` autonomous runner); BRAIN agents inherit the session model, while MUSCLE workers (`explorer`, `implementer`, `test-writer`) pin `MUSCLE_PIN` (managed by `npm run switch:muscle`).
-- `.opencode/commands/*.md` — slash commands, `$ARGUMENTS` for input.
-- `.opencode/plugins/sdlc-lean.js` — zero-dep plugin. Keep it dependency-free.
-- `scripts/validate-skills.mjs` — static lint, must pass on every skill change.
-- `scripts/switch-muscle.mjs` — atomic single-command MUSCLE pin switcher (`npm run switch:muscle`), fail-closed probe + `npm run verify`.
-- `scripts/spec-check.mjs` — spec-gate contract/CLI (`.sdlc/spec-gate.json`); ships with the global install.
-- `scripts/install-global.mjs` — global install/update (`npm run install:global`); manifest-pruned, never touches user files.
-- `tests/opencode/*.mjs` — `node --test`, must pass on every plugin change.
-- `tests/scripts/*.mjs` — installer tests, same gate.
-- `tests/eval/*.mjs` — unit tests for the eval harness (pure functions).
-- `eval/run.mjs` — opt-in live harness; dry by default (`--run` to spend),
-  never invoked by `npm run verify` or CI.
+- `.opencode/skills/<name>/SKILL.md` — one skill/dir, `name`==dir, `Use when...` descriptions only.
+- `.opencode/agents/*.md` — subagent workers; `orchestrator` is `mode: primary`. BRAIN inherits session model; MUSCLE (`explorer`,`implementer`,`test-writer`) pins `MUSCLE_PIN` (`npm run switch:muscle`).
+- `.opencode/commands/*.md` — slash commands, `$ARGUMENTS`.
+- `.opencode/plugins/sdlc-lean.js` — zero-dep, V1+V2 compat, fail-open. Never add deps.
+- `scripts/validate-skills.mjs` (skill lint); `scripts/switch-muscle.mjs`; `scripts/spec-check.mjs` (`.sdlc/spec-gate.json`); `scripts/install-global.mjs` (`npm run install:global`, manifest-pruned, never touches user files).
+- `tests/opencode/*.mjs`, `tests/scripts/*.mjs` (`node --test`); `tests/eval/*.mjs` (pure). `eval/run.mjs` dry by default (`--run` to spend), never in verify/CI.
 
-## Rules for edits
+## Commands
 
-- New skill? Follow `writing-skills`: minimal, pressure-test the trigger, run the lint.
-- Plugin changes must stay V1+V2 compatible and fail open (never break activation).
-- Safety guards only grow by exact-known destructive patterns; benign must pass (add a test).
-- Spec gate: an approved plan writes `.sdlc/spec-gate.json`. File edits outside the plan's `files`/`allow` scope are blocked, and the plan/spec are immutable while active. `close` + re-approve to change scope — never bypass a block with bash.
-- Bootstrap budget: <5KB — router bootstrap only (getBootstrapContent, enforced by test). Skill bodies are on-demand, never injected, may exceed 5KB individually.
-- All human-facing output follows `communicating-concisely`: 30s budget, visuals (mermaid/tables) over prose walls.
-- Trusted-source list lives in `.opencode/skills/acquiring-capabilities/references/trusted-sources.md`; grow it deliberately, never auto-install unknown code.
+- `npm run verify` — `npm run lint && npm run test` (CI gate, `.github/workflows/ci.yml`, Node 20/22/24).
+- `node scripts/validate-skills.mjs` — lint only. `node --test` — tests only.
+- `npm run eval` — dry plan (no spend). `node eval/run.mjs --run --max-probes 4` — live, capped.
+- `node scripts/perf-gate.mjs --log games/starter/frame-log.json --budget-ms 16.67` — perf gate.
+
+## Rules
+
+- New skill: follow `writing-skills`, minimal trigger, pressure-test, run lint. Trusted sources: `.opencode/skills/acquiring-capabilities/references/trusted-sources.md` (grow deliberately, never auto-install unknown code).
+- Plugin: zero-dep, V1+V2 compat, fail-open. Bootstrap <5KB (`getBootstrapContent`, test-enforced); skill bodies on-demand. Safety guards grow only by exact-known destructive patterns + benign test. No `#nosafety` bypass; never open `.env`/private keys.
+- Spec gate: approved plan writes `.sdlc/spec-gate.json` (hashes + `files`/`allow` scope). Out-of-scope edit/write/patch blocked until `close` + re-approve; plan/spec immutable while active. Never bypass with bash redirection. `node scripts/spec-check.mjs status|verify|check <path>|close`; `/approve docs/plans/<slug>.md`.
+- Human output: `communicating-concisely` (30s/~120 words, visuals over prose).
+- Inside repo OpenCode loads global+local plugins; if "failed to load plugin sdlc-lean" remove `~/.config/opencode/plugins/sdlc-lean.js` (local covers this dir).

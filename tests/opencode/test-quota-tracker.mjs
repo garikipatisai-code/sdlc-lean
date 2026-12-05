@@ -15,7 +15,7 @@ const tracker = await import(trackerURL);
 
 test('pool is exactly the single pinned free model', () => {
   assert.equal(tracker.POOL.length, 1);
-  assert.match(tracker.POOL[0], /^opencode-go\/.+-free$/);
+  assert.match(tracker.POOL[0], /^(opencode-go\/.+-(free|contributor)|console-openrouter2?\/.*:free)$/);
   assert.equal(tracker.isAllowedModel(tracker.POOL[0]), true);
   assert.equal(tracker.isDeniedModel(tracker.POOL[0]), false);
   assert.equal(tracker.isSecretLike(tracker.POOL[0]), false);

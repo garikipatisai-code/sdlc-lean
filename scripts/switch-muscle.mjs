@@ -31,7 +31,7 @@ const TARGET_FILES = Object.freeze([
 ]);
 
 const VARIANT_RE = /^[A-Za-z0-9_-]+$/;
-const FREE_MUSCLE_RE = /^opencode-go\/.+-free$/;
+const FREE_MUSCLE_RE = /^(opencode-go\/.+-(free|contributor)|console-openrouter2?\/.*:free)$/;
 
 /**
  * Replace `expectedCount` matches of `regex` in `text`, throwing if count mismatches.
@@ -73,11 +73,11 @@ export const parseMuscleSpec = (rawSpec, rawVariants = '') => {
     throw new Error(`Invalid MUSCLE variant: ${variant}`);
   }
 
-  const slashParts = bareId.split('/');
-  if (slashParts.length !== 2 || !slashParts[0] || !slashParts[1]) {
+  const slash = bareId.indexOf('/');
+  if (slash <= 0 || slash === bareId.length - 1 || bareId.includes('//')) {
     throw new Error(`Invalid MUSCLE model id: expected <account>/<model> (${bareId})`);
   }
-  const [account] = slashParts;
+  const account = bareId.slice(0, slash);
   if (!ACCOUNTS.includes(account)) {
     throw new Error(`Account not-allowed for MUSCLE pin: ${account}`);
   }
@@ -85,7 +85,7 @@ export const parseMuscleSpec = (rawSpec, rawVariants = '') => {
     throw new Error(`Denied MUSCLE model: ${bareId}`);
   }
   if (!isQualifiedModelId(bareId) || !FREE_MUSCLE_RE.test(bareId)) {
-    throw new Error(`Invalid or non-free MUSCLE model id (opencode-go/*-free required): ${bareId}`);
+    throw new Error(`Invalid or non-free MUSCLE model id (opencode-go/*-(free|contributor) or console-openrouter/*:free required): ${bareId}`);
   }
 
   let variants = variant;
@@ -277,7 +277,7 @@ const rewriteOrchestrator = (text, { bareId, variant, variants, pin }, fileLabel
   );
   out = replaceChecked(
     out,
-    /Model:\s*`[^`]+`\s*\((?:variants\s*\r?\n\s*`[^`]+`|variant-less;?\s*\r?\n\s*)\s*cost 0\/0\)\./,
+    /Model:\s*`[^`]+`\s*\((?:variants\s*\r?\n\s*`[^`]+`;?|variant-less;?\s*\r?\n\s*)\s*cost 0\/0\)\./,
     `${modelLine}`,
     1,
     fileLabel,

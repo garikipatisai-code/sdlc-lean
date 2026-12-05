@@ -251,7 +251,7 @@ test('T2 pins: MUSCLE pinned to single free link, BRAIN + orchestrator UNPINNED'
   const MUSCLE = ['explorer', 'implementer', 'test-writer', 'debugger'];
   assert.equal(plugin.POOL.length, 1, 'POOL must hold exactly one free MUSCLE link');
   const [bare] = plugin.POOL;
-  assert.match(bare, /^opencode-go\/.+-free$/, 'POOL[0] must be a qualified opencode-go free link');
+  assert.match(bare, /^(opencode-go\/.+-(free|contributor)|console-openrouter2?\/.*:free)$/, 'POOL[0] must be a qualified opencode-go free link');
   assert.equal(plugin.isSafeModel(bare), true, 'POOL[0] must pass isSafeModel');
   assert.equal(plugin.isDeniedModel(bare), false, 'POOL[0] must not be denylisted');
   assert.equal(plugin.isSecretLike(bare), false, 'POOL[0] must not be secret-like');

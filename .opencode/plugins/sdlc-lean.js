@@ -28,6 +28,58 @@ import fs from 'fs';
 import os from 'os';
 import { spawnSync } from 'child_process';
 import { fileURLToPath, pathToFileURL } from 'url';
+import { createRequire } from 'module';
+// Single-root memo: one cached module for the process lifetime (repo-only
+// candidate; no global/env-writable fallback). Fail-open: null on miss/throw.
+const loadAwareness = (() => {
+  let cached;
+  let done = false;
+  return () => {
+    if (done) return cached;
+    const req = createRequire(import.meta.url);
+    // Repo candidate only — same trust as the plugin itself. No HOME/
+    // USERPROFILE concat (user-writable global path was a persistent-exec
+    // vector); no env-based fallback.
+    const candidates = [
+      path.resolve(__dirname, '..', '..', 'scripts', 'project-awareness.mjs'),
+    ];
+    for (const candidate of candidates) {
+      try {
+        cached = req(candidate);
+        done = true;
+        return cached;
+      } catch (e) {}
+    }
+    cached = null;
+    done = true;
+    return null;
+  };
+})();
+export { loadAwareness };
+
+// Global knowledge loader (Task 3 seam): same repo-only, fail-open pattern.
+const loadGlobalKnowledge = (() => {
+  let cached;
+  let done = false;
+  return () => {
+    if (done) return cached;
+    const req = createRequire(import.meta.url);
+    const candidates = [
+      path.resolve(__dirname, '..', '..', 'scripts', 'global-knowledge.mjs'),
+    ];
+    for (const candidate of candidates) {
+      try {
+        cached = req(candidate);
+        done = true;
+        return cached;
+      } catch (e) {}
+    }
+    cached = null;
+    done = true;
+    return null;
+  };
+})();
+export { loadGlobalKnowledge };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -109,6 +161,43 @@ ${routerContent}
 
 ${V1_MAPPING}
 </EXTREMELY_IMPORTANT>`;
+  // Inject compact project awareness (fail-open, capped)
+  try {
+    const awMod = loadAwareness();
+    const map = awMod ? awMod.getFreshMap(REPO_ROOT) : null;
+    const awRaw = awMod && map ? awMod.buildAwarenessSummary(map) : '';
+    const aw = (typeof awRaw === 'string') ? awRaw.trim() : '';
+    if (aw && aw !== '(no awareness files)') {
+      const capped = aw.length > 300 ? (aw.slice(0, 300) + '\n…') : aw;
+      if (_bootstrapCache.length + capped.length + 20 >= 5120) {
+        // skip inject
+      } else {
+        _bootstrapCache = _bootstrapCache.replace('</EXTREMELY_IMPORTANT>', `\n\n## Awareness\n${capped}\n</EXTREMELY_IMPORTANT>`);
+      }
+    }
+  } catch (e) {
+    // fail-open: omit awareness
+  }
+  // Inject scoped global knowledge slice (fail-open, capped; empty store → no-op)
+  try {
+    const gk = loadGlobalKnowledge();
+    if (gk && typeof gk.resolveRoot === 'function' && typeof gk.readEntries === 'function') {
+      const groot = gk.resolveRoot();
+      const gentries = groot ? gk.readEntries(groot) : [];
+      if (Array.isArray(gentries) && gentries.length > 0) {
+        const names = gentries.slice(0, 10).map((e) => String((e && e.name) || '').replace(/[\r\n\x00-\x1F\x7F]+/g, '_').slice(0, 80)).filter(Boolean);
+        if (names.length > 0) {
+          let slice = `Global knowledge (${gentries.length} entries):\n` + names.map((n) => `- ${n}`).join('\n');
+          if (slice.length > 300) slice = slice.slice(0, 297) + '\n…';
+          if (_bootstrapCache.length + slice.length + 20 < 5120) {
+            _bootstrapCache = _bootstrapCache.replace('</EXTREMELY_IMPORTANT>', `\n\n## Global knowledge\n${slice}\n</EXTREMELY_IMPORTANT>`);
+          }
+        }
+      }
+    }
+  } catch (e) {
+    // fail-open: omit global knowledge
+  }
   return _bootstrapCache;
 };
 
@@ -510,6 +599,59 @@ export const compactionContext = (root) => {
     }
   } catch (err) {
     return []; // fail open — never break compaction
+  }
+  // Inject compact project awareness (fail-open, capped)
+  try {
+    const awMod = loadAwareness();
+    const map = awMod ? awMod.getFreshMap(root) : null;
+    const awRaw = awMod && map ? awMod.buildAwarenessSummary(map) : '';
+    let aw = (typeof awRaw === 'string') ? awRaw.trim() : '';
+    if (aw && aw !== '(no awareness files)') {
+      // (a) re-check SENSITIVE_PATH_RE per line, drop matches fail-open
+      try {
+        const lines = aw.split('\n');
+        const kept = lines.filter(line => {
+          try { return !SENSITIVE_PATH_RE.test(line); } catch { return true; }
+        });
+        aw = kept.join('\n').trim();
+      } catch (e) { /* fail-open: keep aw */ }
+      if (aw && aw !== '(no awareness files)' && aw !== '<!-- project-awareness:data\n-->' && aw !== '<!-- project-awareness:data\n\n-->') {
+        const block = `## Project awareness (compact)\n${aw}`;
+        // (b) enforce total cap 1500 on final merged part (truncate + marker)
+        const cappedBlock = block.length > 1500 ? (block.slice(0, 1493) + '\n…') : block;
+        if (parts.length > 0) {
+          // Merge into existing compaction part to avoid adding a second part
+          parts[parts.length - 1] = parts[parts.length - 1] + '\n\n' + cappedBlock;
+        } else {
+          parts.push(cappedBlock);
+        }
+      }
+    }
+  } catch (e) {
+    // fail-open: omit awareness
+  }
+  // Scoped global knowledge slice (fail-open, merged under cap)
+  try {
+    const gk2 = loadGlobalKnowledge();
+    if (gk2 && typeof gk2.resolveRoot === 'function' && typeof gk2.readEntries === 'function') {
+      const groot2 = gk2.resolveRoot();
+      const gentries2 = groot2 ? gk2.readEntries(groot2) : [];
+      if (Array.isArray(gentries2) && gentries2.length > 0) {
+        const names2 = gentries2.slice(0, 10).map((e) => String((e && e.name) || '').replace(/[\r\n\x00-\x1F\x7F]+/g, '_').slice(0, 80)).filter(Boolean);
+        if (names2.length > 0) {
+          let gslice = `## Global knowledge (scoped)\n` + names2.map((n) => `- ${n}`).join('\n');
+          if (gslice.length > 1500) gslice = gslice.slice(0, 1493) + '\n…';
+          if (parts.length > 0) {
+            const merged = parts[parts.length - 1] + '\n\n' + gslice;
+            parts[parts.length - 1] = merged.length > 1500 ? merged.slice(0, 1493) + '\n…' : merged;
+          } else {
+            parts.push(gslice);
+          }
+        }
+      }
+    }
+  } catch (e) {
+    // fail-open: omit global knowledge
   }
   return parts;
 };
@@ -1987,7 +2129,7 @@ export const recordHostEvidence = async (event, root) => {
 // (intentional duplication: V1/V2 compat + drift risk accepted over shared-module
 // coupling). No shared import (zero-dep). Tests pin all three copies.
 // CROSS-PIN (MUSCLE pin, QUOTA_VOCAB_PIN@2): POOL == QUOTA_POOL == FALLBACK_TRIO
-// == the single MUSCLE link 'opencode-go/iceman-contributor-free'. No 3-tail, no
+// == the single MUSCLE link 'console-openrouter2/baidu/ernie-5.5-flash-preview:free'. No 3-tail, no
 // round-robin. A 429/provider-error on it → resolveNextFreeLink returns null →
 // stop + escalate; never substitute another free model, never auto-paid, never
 // silently downgrade quality. DENYLIST muse-spark-1.3 must match QUOTA_DENYLIST.
@@ -1995,7 +2137,7 @@ export const recordHostEvidence = async (event, root) => {
 // stricter SECRET_VALUE_RES + isSecretKey key-name guard. Patterns intentionally
 // differ (best-effort, not a guarantee); do not merge.
 export const QUOTA_VOCAB_PIN = '2';
-export const POOL = Object.freeze(['opencode-go/iceman-contributor-free']);
+export const POOL = Object.freeze(['console-openrouter2/baidu/ernie-5.5-flash-preview:free']);
 export const MUSCLE_VARIANT = '';
 export const MUSCLE_VARIANTS = '';
 export const MUSCLE_PIN = MUSCLE_VARIANT ? `${POOL[0]}#${MUSCLE_VARIANT}` : POOL[0];
@@ -2012,7 +2154,7 @@ export const ACCOUNTS = Object.freeze(['console-openrouter', 'console-openrouter
 // prefix). Resolver returns identity only; caller checks cost/cap — a
 // paid session model is allowed ONLY with cap+ask (cap enforced at
 // dispatch, not here).
-// MUSCLE pin: POOL is a single link (opencode-go/iceman-contributor-free). On
+// MUSCLE pin: POOL is a single link (console-openrouter2/baidu/ernie-5.5-flash-preview:free). On
 // 429/provider-error resolveNextFreeLink returns null → stop + escalate;
 // never substitute another free model, never auto-paid.
 // TTL/staleness (LOW): free discovery is cached for discovery only,
@@ -3350,7 +3492,7 @@ export const probePinnedModel = (input, opts = {}) => {
   const failProbe = (reason) => ({ ok: false, allowed: false, id: targetBare, reason, costZero: false, toolCall: false, capsProven: false });
   try {
     const allowedTarget = options.allowUnpinned === true
-      ? (isSafeModel(targetBare) && /^opencode-go\/.+-(free|contributor)$/.test(targetBare))
+      ? (isSafeModel(targetBare) && /^(opencode-go\/.+-(free|contributor)|console-openrouter2?\/.*:free)$/.test(targetBare))
       : POOL.indexOf(targetBare) !== -1;
     if (!targetBare || isSecretLike(targetBare) || isDeniedModel(targetBare) || !allowedTarget) {
       return failProbe('probe-target-denied');

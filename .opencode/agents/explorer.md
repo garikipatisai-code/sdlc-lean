@@ -1,8 +1,8 @@
 ---
 description: Maps unfamiliar code fast - symbols, flows, change impact - read-only codebase reconnaissance
 mode: subagent
-model: console-openrouter2/baidu/ernie-5.5-flash-preview:free
-steps: 10
+model: opencode-go/beam-contributor
+steps: 18
 # MUSCLE pin — single free link; must match POOL/QUOTA_POOL/FALLBACK_TRIO
 # V1 fallback header: V1 hosts ignore V2 permissions – treat as edit deny/bash ask/task deny (fail-closed).
 permissions:

@@ -1,8 +1,8 @@
 ---
 description: Executes one plan task with TDD, self-review, and evidence reporting
 mode: subagent
-model: console-openrouter2/baidu/ernie-5.5-flash-preview:free
-steps: 15
+model: opencode-go/beam-contributor
+steps: 32
 # MUSCLE pin — single free link; must match POOL/QUOTA_POOL/FALLBACK_TRIO
 # V1 fallback header: V1 hosts ignore V2 permissions – treat as edit allow/bash allow/task deny (fail-closed).
 permissions:
@@ -31,3 +31,8 @@ growth. Escalate surprises instead of absorbing them.
 Ask-narrow (contract until seam wired): treat bash as ask for network/env access.
 No `curl`/`wget` with env interpolation. No redirect writes outside the
 allowlist. Propose the command and wait for explicit approval when in doubt.
+
+Budget-First Edit Guard:
+- (a) When brief provides `path:start-end` anchors or verbatim snippets, read ONLY those bounded ranges (`offset`/`limit`, max 2-3 reads) — never scan whole large files (>400 lines).
+- (b) Make first `edit` before consuming 40% of step budget.
+- (c) If anchors missing/stale after 3 reads, STOP and return `requires_clarification` listing exact missing `file:line` anchor instead of burning recon.

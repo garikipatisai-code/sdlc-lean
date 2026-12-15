@@ -1,0 +1,36 @@
+{
+  "plan": "docs/plans/2026-12-14-greedy-all-three.md",
+  "plan_sha256": "dbf4bd323a4d810699f0870311a4786155aee0db46553f9638666696a477e6da",
+  "tasks": [
+    {
+      "task": 1,
+      "verify": "node --test tests/scripts/test-greedy-all-three-gate.mjs",
+      "exit": 0,
+      "at": "2026-12-15T23:30:49Z"
+    },
+    {
+      "task": 2,
+      "verify": "node --test tests/scripts/test-greedy-all-three-gate.mjs",
+      "exit": 0,
+      "at": "2026-12-15T23:30:52Z"
+    },
+    {
+      "task": 3,
+      "verify": "node --test tests/scripts/test-greedy-all-three-gate.mjs",
+      "exit": 0,
+      "at": "2026-12-15T23:30:55Z"
+    },
+    {
+      "task": 4,
+      "verify": "node scripts/validate-skills.mjs",
+      "exit": 0,
+      "at": "2026-12-15T23:30:58Z"
+    },
+    {
+      "task": 5,
+      "verify": "node scripts/spec-check.mjs status",
+      "exit": 0,
+      "at": "2026-12-15T23:31:01Z"
+    }
+  ]
+}

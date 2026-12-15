@@ -22,3 +22,4 @@ _No Auto runs logged yet — the first machine-closed run appends row 1 below._
 
 | date | tier | check | result | reversal |
 |---|---|---|---|---|
+| 2026-12-07T14:44:39.666Z | Human | docs/plans/2026-12-07-colab-utilization.md | abandoned | plan uses T1-T5, needs numeric 1-5; unlock to amend + re-approve |

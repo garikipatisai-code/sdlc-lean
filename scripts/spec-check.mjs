@@ -225,9 +225,13 @@ export const applyApprovalFill = (text, by, at) => {
   return `---\n${updated.join('\n')}\n---\n${text.slice(m[0].length)}`;
 };
 
-// Divergence note: V2 /approve (plugin:490 approvePlan) still refuses draft
-// plans (buildGate before write, no autofill); CLI `approve` autofill here is
-// an intentional divergence pending V2 align. Do not change the plugin path.
+// Parity note: buildGate and fillApprovalFrontmatter both enforce the plan
+// task table (parsePlanTasks), so V2 /approve and TUI popup paths calling
+// buildGate refuse tableless plans before writeGate, matching the CLI.
+// The remaining divergence is draft autofill only: V2 /approve still refuses
+// draft plans (buildGate before write, no autofill); CLI `approve` autofill
+// here is an intentional divergence pending V2 align. Do not change the
+// plugin path.
 /**
  * Auto-fill the plan's approval frontmatter after interactive human approval.
  * Validates (autofilling status/approved_by/approved_at after TTY check):
@@ -255,6 +259,7 @@ export const fillApprovalFrontmatter = (planFile, approvedBy, root) => {
   const next = applyApprovalFill(text, by, at);
   // Validate from memory before mutating so an invalid plan never lands dirty-approved.
   const preview = parsePlanText(next);
+  parsePlanTasks(next);
   if (root !== undefined && root !== null) {
     assertRegularFile(root, preview.spec, 'spec');
   }
@@ -327,6 +332,88 @@ export const parsePlanTasks = (text) => {
   }
   if (tasks.length === 0) fail('missing-task-table', 'task table has no task rows; run `spec-check amend <plan.md>` to insert a minimal table');
   return tasks;
+};
+
+/**
+ * Tokenize a Verify cell for no-shell spawn: split on unquoted whitespace,
+ * honoring single/double quotes and backslash escapes (POSIX-flavored). The
+ * plan is trusted input (same trust as the plan itself), but the string is
+ * never handed to a shell: metacharacters (`;`, `|`, `>`) stay literal argv,
+ * so nothing beyond the cell's program runs.
+ */
+export const splitVerifyCommand = (command) => {
+  const tokens = [];
+  let current = '';
+  let quote = null;
+  let started = false;
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+      else if (ch === '\\' && quote === '"' && i + 1 < command.length) current += command[++i];
+      else current += ch;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      started = true;
+    } else if (ch === '\\' && i + 1 < command.length) {
+      current += command[++i];
+      started = true;
+    } else if (/\s/.test(ch)) {
+      if (started) { tokens.push(current); current = ''; started = false; }
+    } else {
+      current += ch;
+      started = true;
+    }
+  }
+  if (started) tokens.push(current);
+  return tokens;
+};
+
+const SHELL_RESERVED_FIRST_WORDS = new Set([
+  'for', 'while', 'until', 'if', 'then', 'do', 'done', 'case', 'esac', 'function', '{', '(',
+]);
+
+/**
+ * Refuse Verify strings using unsupported shell syntax, so `evidence --run`
+ * never has to guess at compound commands. Unquoted `; & | < > \``, newline,
+ * `$(`, a leading `!`, a leading environment assignment, shell reserved first
+ * words, and unbalanced quotes are rejected. Content inside single/double
+ * quotes stays allowed. Callers validate EVERY row before spawning any task,
+ * so a refusal has no side effects and writes no evidence.
+ */
+const assertVerifySupported = (verify, task) => {
+  const reject = (why) => fail(
+    'invalid-verify',
+    `unsupported shell syntax in Verify for task ${task}: ${why}: ${JSON.stringify(verify)}`,
+  );
+  if (typeof verify !== 'string' || !verify.trim()) reject('empty Verify command');
+  if (/[\r\n]/.test(verify)) reject('newline is not allowed');
+  const trimmed = verify.trim();
+  if (trimmed.startsWith('!')) reject('leading ! is not allowed');
+  if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(trimmed)) reject('leading environment assignment is not allowed');
+  const firstToken = splitVerifyCommand(trimmed)[0] || '';
+  const firstWord = (firstToken.match(/^[A-Za-z_][A-Za-z0-9_]*/) || [firstToken])[0];
+  if (SHELL_RESERVED_FIRST_WORDS.has(firstToken) || SHELL_RESERVED_FIRST_WORDS.has(firstWord)) {
+    reject(`shell reserved word "${firstWord}" as first word is not allowed`);
+  }
+  if (firstToken.startsWith('(') || firstToken.startsWith('{')
+    || /^[A-Za-z_][A-Za-z0-9_]*\(\)/.test(firstToken)) {
+    reject(`shell reserved word "${firstWord}" as first word is not allowed`);
+  }
+  let quote = null;
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i];
+    if (quote) {
+      if (ch === '\\' && quote === '"' && i + 1 < trimmed.length) i++;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (ch === '\\') { i++; continue; }
+    if (';&|<>`'.includes(ch)) reject(`unquoted "${ch}" is not allowed`);
+    if (ch === '$' && trimmed[i + 1] === '(') reject('unquoted "$(" is not allowed');
+  }
+  if (quote) reject('unbalanced quotes are not allowed');
 };
 
 /** Glob match: `*` = one segment, `**` = zero or more segments, `?` = one char. */
@@ -651,7 +738,9 @@ export const buildGate = (root = process.cwd(), planPath) => {
   const plan = assertSafeRel(normalizeRel(root, planPath), 'plan');
   if (!plan.endsWith('.md')) fail('invalid-plan', 'plan must be a Markdown file');
   const planAbs = assertRegularFile(root, plan, 'plan');
-  const parsed = parsePlanText(fs.readFileSync(planAbs, 'utf8'));
+  const text = fs.readFileSync(planAbs, 'utf8');
+  const parsed = parsePlanText(text);
+  parsePlanTasks(text);
   const specAbs = assertRegularFile(root, parsed.spec, 'spec');
   return {
     version: GATE_VERSION,
@@ -1560,6 +1649,7 @@ export const approveMachineGate = (root = process.cwd(), opts = {}) => {
   assertContainedReal(root, planAbs, planOpt);
   const planText = fs.readFileSync(planAbs, 'utf8');
   const parsed = parsePlanText(planText);
+  parsePlanTasks(planText);
 
   const env = checkEnvelopeFile(root, envelopeOpt);
 
@@ -1765,11 +1855,26 @@ Commands:
                       existing table is validated, never silently dropped or
                       rewritten; malformed rows (dup numbers, empty Verify)
                       still refuse.
+  evidence <plan.md>  Print close-ready evidence JSON copied 1:1 from the
+                      plan task table ({plan, plan_sha256 of the CURRENT
+                      file, tasks:[{task, verify, exit:null, at:null}]})
+                      skeleton only, writes nothing. --run executes each
+                      Verify (no shell — tokenized argv; the plan is
+                      trusted input) and fills exit + UTC at, never
+                      masking a nonzero exit; --out <file> writes the
+                      JSON (default with --run: <plan>-evidence.json via
+                      evidenceFor). Order: approve FIRST (frontmatter fill
+                      changes the plan hash), then evidence --run --out,
+                      then close. A row with exit nonzero means fix the
+                      task first (or close --exploratory --reason <text>).
   check <path...>     Exit 0 if every path is in scope, 1 if any is blocked
   envelope check <file>  Validate an auto-tier envelope template (relative paths, reversal, no external effects, budgets)
 
 Evidence for close: docs/plans/<slug>-evidence.json must bind the plan hash and
 list one row per plan task with the exact Verify command, exit 0, and a UTC at.
+Generate it with 'evidence --run --out <file>' AFTER approve (the frontmatter
+fill changes the plan hash) and before close; a row with exit nonzero means
+fix the task first (or close --exploratory --reason <text>).
 
 Options:
   --root <dir>        Repo root (default: cwd)
@@ -1839,6 +1944,14 @@ export const main = (argv = process.argv.slice(2), io = {}) => {
       args.reason = argv[++i];
     } else if (argv[i] === '--supersede') {
       args.supersede = true;
+    } else if (argv[i] === '--run') {
+      args.run = true;
+    } else if (argv[i] === '--out') {
+      if (!argv[i + 1]) {
+        console.error('[spec-check] invalid-args: --out needs a file');
+        return 1;
+      }
+      args.out = argv[++i];
     } else if (argv[i] === '-h' || argv[i] === '--help') {
       args.help = true;
     } else {
@@ -1914,8 +2027,9 @@ export const main = (argv = process.argv.slice(2), io = {}) => {
           const previewText = applyApprovalFill(original, sanitizeApprovedBy(undefined), new Date().toISOString());
           const preview = parsePlanText(previewText);
           assertRegularFile(root, preview.spec, 'spec');
-          // No task-table gate here: fillApprovalFrontmatter/buildGate and
-          // the plugin autofill never require one (close enforces it).
+          // Approve enforces the task table fail-fast (same missing-task-table
+          // / invalid-plan-task errors close raises) before any write.
+          parsePlanTasks(previewText);
         }
         fillApprovalFrontmatter(planAbs, undefined, root);
         const gate = buildGate(root, planPath);
@@ -2001,6 +2115,75 @@ export const main = (argv = process.argv.slice(2), io = {}) => {
       appendAuditLedgerRow(root, `| ${at} | Human | ${safePlan} | abandoned | ${safeReason} |`);
       fs.unlinkSync(gatePath(root));
       console.log(`abandoned spec gate: ${gate.plan}`);
+      return 0;
+    }
+    if (command === 'evidence') {
+      if (!positional) fail('invalid-args', 'evidence needs a plan path');
+      const planRel = assertSafeRel(normalizeRel(root, positional), 'plan');
+      if (!planRel.endsWith('.md')) fail('invalid-plan', 'plan must be a Markdown file');
+      const planAbs = path.resolve(root, planRel);
+      assertRegularFile(root, planRel, 'plan');
+      assertContainedReal(root, planAbs, planRel);
+      let text;
+      try { text = fs.readFileSync(planAbs, 'utf8'); } catch (err) {
+        if (err.code === 'ENOENT') fail('missing-plan', `plan not found: ${planRel}`);
+        fail('invalid-plan', `plan is not readable: ${planRel}`);
+      }
+      const tasks = parsePlanTasks(text);
+      // Read-only skeleton (no --run and no --out) needs no gate. Any
+      // --run/--out write requires an active valid gate for this plan, and
+      // --out must be the default evidenceFor path (normalized).
+      const needsGate = Boolean(args.run || args.out);
+      let outRel = evidenceFor(planRel);
+      if (needsGate) {
+        const gate = readGate(root);
+        if (!gate) fail('no-active-gate', `evidence --run/--out requires an active spec gate for ${planRel}`);
+        const valid = validateGate(root, gate);
+        if (valid.plan !== planRel) {
+          fail('gate-plan-mismatch', `evidence plan ${planRel} does not match active gate plan ${valid.plan}`);
+        }
+        if (args.out) {
+          outRel = assertSafeRel(normalizeRel(root, args.out), 'evidence');
+          if (outRel !== evidenceFor(planRel)) {
+            fail('invalid-args', `evidence --out must be ${evidenceFor(planRel)}, got ${outRel}`);
+          }
+        }
+        assertContainedReal(root, path.resolve(root, outRel), outRel);
+      }
+      // Validate EVERY Verify string before spawning any task, so a refusal
+      // has no side effects and writes no evidence.
+      if (args.run) {
+        for (const row of tasks) assertVerifySupported(row.verify, row.task);
+      }
+      // Hash the CURRENT file bytes and copy Verify strings verbatim from
+      // parsePlanTasks, so close-time mismatches are impossible by
+      // construction. Skeleton (exit/at null) unless --run.
+      const doc = {
+        plan: planRel,
+        plan_sha256: hashFile(planAbs),
+        tasks: tasks.map(({ task, verify }) => ({ task, verify, exit: null, at: null })),
+      };
+      if (args.run) {
+        for (const row of doc.tasks) {
+          // No-shell spawn (trusted plan input): the Verify string is
+          // tokenized into argv, and a nonzero exit is recorded honestly,
+          // never masked.
+          const parts = splitVerifyCommand(row.verify);
+          const res = parts.length
+            ? spawnSync(parts[0], parts.slice(1), { cwd: root, encoding: 'utf8' })
+            : null;
+          row.exit = res && typeof res.status === 'number' ? res.status : 1;
+          row.at = new Date().toISOString();
+        }
+      }
+      const json = `${JSON.stringify(doc, null, 2)}\n`;
+      if (needsGate) {
+        const outAbs = path.resolve(root, outRel);
+        assertContainedReal(root, outAbs, outRel);
+        fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+        fs.writeFileSync(outAbs, json);
+      }
+      console.log(json.trimEnd());
       return 0;
     }
     if (command === 'amend') {

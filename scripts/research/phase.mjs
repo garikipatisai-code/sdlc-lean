@@ -31,7 +31,7 @@ const UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 // (intentional duplication: V1/V2 compat + drift risk accepted over shared-module
 // coupling). No shared import (zero-dep). Tests pin all three copies.
 // CROSS-PIN (MUSCLE pin, QUOTA_VOCAB_PIN@2): QUOTA_POOL == POOL == FALLBACK_TRIO
-// == the single MUSCLE link 'console-openrouter2/baidu/ernie-5.5-flash-preview:free'. QUOTA_DENYLIST == DENYLIST
+// == the single MUSCLE link 'opencode-go/muse-ember-1.1-free'. QUOTA_DENYLIST == DENYLIST
 // (muse-spark-1.3 in sync). No 3-tail, no round-robin. A 429/provider-error on
 // the link → resolveNextFreeQuotaLink returns null → stop + escalate; never
 // substitute another free model, never auto-paid, never silently downgrade.
@@ -39,7 +39,7 @@ const UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 // heuristic (SECRET_VALUE_RES + isSecretKey). Patterns intentionally differ
 // (best-effort, not a guarantee); do not merge.
 export const QUOTA_VOCAB_PIN = '2';
-export const QUOTA_POOL = Object.freeze(['console-openrouter2/baidu/ernie-5.5-flash-preview:free']);
+export const QUOTA_POOL = Object.freeze(['opencode-go/muse-ember-1.1-free']);
 export const QUOTA_MUSCLE_VARIANT = '';
 export const QUOTA_MUSCLE_VARIANTS = '';
 export const QUOTA_MUSCLE_PIN = QUOTA_MUSCLE_VARIANT ? `${QUOTA_POOL[0]}#${QUOTA_MUSCLE_VARIANT}` : QUOTA_POOL[0];

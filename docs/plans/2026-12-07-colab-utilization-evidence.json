@@ -1,0 +1,60 @@
+{
+  "plan": "docs/plans/2026-12-07-colab-utilization.md",
+  "plan_sha256": "6f42bf4602e0c4967a42bc2791bd6351da8e42af7665e48c573278e6bfac7d7e",
+  "spec": "docs/specs/2026-12-07-colab-utilization.md",
+  "spec_sha256": "5423c7c73f7b8e64fd72e81a8e58cca4af5f1776dea750fdd65347f00b09df52",
+  "gate": "6f42bf4602e0c4967a42bc2791bd6351da8e42af7665e48c573278e6bfac7d7e",
+  "recorded_at_utc": "2026-12-07T14:49:01Z",
+  "scope": "Evidence rebuilt for numeric 1-5 gate (redacted; no UUID/token/URL). No close performed.",
+  "t4_demo": {
+    "l4_precondition": "failed",
+    "l4_precondition_detail": "first chip-check (!nvidia-smi -L) offered T4, not L4; 0 retries; no chase",
+    "observed_fallback": "T4",
+    "execution_count_note": "exec_count 94 observed on reused notebook/history (prior counter carry-over); not a fresh-run count",
+    "ownership": "registry checked: 0 active prior, no duplicate active allocation",
+    "persist_hash_sha256": "77eaaae1b1f525fdb7ce5ddc115e48b84152bb52dcfda533787c21c1eae228c5",
+    "persist_hash_redacted": "77eaaae1",
+    "release_request": "runtime.unassign() accepted (not proof)",
+    "classifyRelease": "REQUESTED",
+    "manual_ui_confirm_owed": true,
+    "close_state": "REQUESTED-only; no close"
+  },
+  "tasks": [
+    {
+      "task": 1,
+      "name": "Matrix: capability truth pinned",
+      "verify": "node scripts/validate-skills.mjs",
+      "exit": 0,
+      "at": "2026-12-07T14:49:01Z"
+    },
+    {
+      "task": 2,
+      "name": "SKILL: unified flow + honesty rules",
+      "verify": "node scripts/validate-skills.mjs",
+      "exit": 0,
+      "at": "2026-12-07T14:49:01Z"
+    },
+    {
+      "task": 3,
+      "name": "Core: 7 pure exports frozen (zero I/O)",
+      "verify": "node --test tests/opencode/test-colab-lifecycle.mjs",
+      "exit": 0,
+      "at": "2026-12-07T14:49:01Z"
+    },
+    {
+      "task": 4,
+      "name": "L4 demo: L4 preferred, T4 fallback, 1 retry max",
+      "verify": "node --test tests/opencode/test-colab-lifecycle.mjs",
+      "exit": 0,
+      "at": "2026-12-07T14:49:01Z",
+      "note": "L4 precondition failed (T4 offered); T4 observed fallback; REQUESTED; manual UI confirm owed"
+    },
+    {
+      "task": 5,
+      "name": "Honesty: enforced-vs-advisory + evidence ladder",
+      "verify": "node scripts/validate-skills.mjs && node scripts/spec-check.mjs status",
+      "exit": 0,
+      "at": "2026-12-07T14:49:01Z"
+    }
+  ]
+}

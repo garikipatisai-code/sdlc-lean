@@ -22,6 +22,10 @@ ${files.map((f) => `  - ${f}`).join('\n')}
 ${allow.length ? `allow:\n${allow.map((f) => `  - ${f}`).join('\n')}\n` : ''}---
 
 # Plan
+
+| # | Task | Verify |
+|---|---|---|
+| 1 | Fixture task | node --version |
 `;
 
 const makeRepo = ({ files, allow } = {}) => {

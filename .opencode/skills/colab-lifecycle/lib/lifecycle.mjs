@@ -3,9 +3,12 @@
 // ({ ok:false, blockers/reasons }), nothing throws.
 //
 // Honesty rules pinned here: a live MCP proxy, a bootstrap-only catalog, or a
-// dropped bridge is never evidence of allocation or release; a unit cap is
-// never enforceable without an obtainable rate/balance; teardown is always
-// attempted, failures included.
+// dropped bridge is never evidence of allocation or release (no proof by
+// absence). A compute-unit cap is never enforceable without an obtainable
+// rate/balance; accounting falls back to time-only when rate/balance are
+// unavailable (approved fallback). Teardown is always attempted, failures
+// included. L4/T4 selection and retry policy are owned by the skill; this core
+// only decides the envelope/state/release/guard outcomes.
 
 export const RELEASE = {
   REQUESTED: 'REQUESTED',
@@ -98,7 +101,7 @@ export const classifyRelease = (evidence = []) => {
   for (const ev of evidence) {
     switch (ev.type) {
       case 'user_confirmed_released':
-        reasons.push({ code: 'user-confirmed-released', detail: 'user confirmed the runtime is released' }); break;
+        reasons.push({ code: 'user-confirmed-released', detail: 'user confirmed the runtime is released in the Colab UI' }); break;
       case 'runtime_absent':
         reasons.push(ev.nonAllocating === true
           ? { code: 'runtime-absent-non-allocating', detail: 'runtime observed absent; nothing can be attributed to it' }

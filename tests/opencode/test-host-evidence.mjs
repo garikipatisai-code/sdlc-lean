@@ -34,6 +34,10 @@ allow:
 ---
 
 # Plan
+
+| # | Task | Verify |
+|---|---|---|
+| 1 | Fixture task | node --version |
 `;
 
 const makeRoot = ({ gate = true } = {}) => {

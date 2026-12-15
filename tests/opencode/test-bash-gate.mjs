@@ -16,7 +16,7 @@ const makeRepo = () => {
   fs.mkdirSync(path.join(root, 'docs', 'plans'), { recursive: true });
   fs.mkdirSync(path.join(root, 'src'), { recursive: true });
   fs.writeFileSync(path.join(root, 'docs', 'specs', 'spec.md'), '# Spec\n');
-  fs.writeFileSync(path.join(root, 'docs', 'plans', 'plan.md'), '---\nspec: docs/specs/spec.md\nstatus: approved\napproved_by: t\napproved_at: 2026-10-24T00:00:00Z\nfiles:\n  - src/app.js\nallow:\n  - docs/debt-ledger.md\n---\n# Plan\n');
+  fs.writeFileSync(path.join(root, 'docs', 'plans', 'plan.md'), '---\nspec: docs/specs/spec.md\nstatus: approved\napproved_by: t\napproved_at: 2026-10-24T00:00:00Z\nfiles:\n  - src/app.js\nallow:\n  - docs/debt-ledger.md\n---\n# Plan\n\n| # | Task | Verify |\n|---|---|---|\n| 1 | Fixture task | node --version |\n');
   fs.writeFileSync(path.join(root, 'docs', 'debt-ledger.md'), '# Debt\n');
   fs.writeFileSync(path.join(root, 'src', 'app.js'), '// app\n');
   return root;

@@ -51,6 +51,10 @@ ${allow.map((f) => `  - ${f}`).join('\n')}
 # Plan
 
 Approve-command fixture.
+
+| # | Task | Verify |
+|---|---|---|
+| 1 | Fixture task | node --version |
 `;
 
 const markerPath = (root) => path.join(root, '.sdlc', 'spec-gate.json');

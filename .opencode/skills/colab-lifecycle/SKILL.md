@@ -7,53 +7,42 @@ description: Use when work connects to, inspects, runs code on, or releases a Go
 
 > Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
 
-Run approved Colab workloads end to end. The pinned `colab-mcp` server is a
-**proxy with no runtime controls**: it can edit and run notebook cells, but it
-cannot allocate, inspect, or shut down a runtime. Allocation is **manual**
-(Colab UI). Release goes through `runtime.unassign()` in an approved cell.
-Full audit: `references/capability-matrix.md`.
-Matrix pin stays; the tool catalog is dynamic — re-audit on pin change.
-Observations here are scoped to the CPU-only live run (7-tool catalog; run_code_cell ambiguity documented-only).
+Run approved Colab workloads end to end. Pinned server is a **proxy with no runtime controls** (edits/runs cells only; no allocate/inspect/shut down). Allocation is **manual** (Colab UI). Release is `runtime.unassign()` in an approved cell. Capability truth/schemas/release mechanics: `references/capability-matrix.md` (pinned; re-audit on pin change).
+
+**Scope (observed):** CPU-only live run (7-tool catalog; `run_code_cell` ambiguity documented-only). **L4 (R4):** L4 preferred; T4 fallback; 1 retry max; manual UI allocation; time-only accounting when CU rate/balance unobtainable. Never chase accelerator by repeated requests.
+
+## Unified flow (gates per step)
 
 ```mermaid
 flowchart LR
-    P[prepare<br/>approved envelope] --> C[connect<br/>open_colab_browser_connection]
-    C --> I[inspect<br/>catalog, cells, hardware]
-    I --> E[execute<br/>approved cell, bounded retries]
-    E --> X[persist<br/>export + hash verify]
-    X --> R[release<br/>runtime.unassign in approved cell]
-    R --> V[verify<br/>classify evidence]
+    P[prepare] --> C[connect] --> I[inspect] --> E[execute] --> X[persist] --> R[release] --> V[verify]
 ```
 
-Gate each step: no allocation without an approved envelope; no execution
-without an inspected connection; no release claim without classified evidence;
-no "verification" by reconnecting.
+| Step | Gate (must hold before/at step) | Pointer (authoritative) |
+|---|---|---|
+| **prepare** | Complete approved envelope; no allocation without it; CU cap only if rate+balance verifiable, else approved time-only fallback. Register owned session. | `lib/lifecycle.mjs` → `validateEnvelope`, `registerOwned` |
+| **connect** | Open browser bridge via pinned tool only; no probe/reconnect used as verification. | matrix: "Architecture / Capabilities" (`open_colab_browser_connection` only server-defined tool) |
+| **inspect** | Catalog+cells+hardware inspected before execution; treat bootstrap-only catalog / dropped bridge as unknown (not proof). Derive state from signals. | `lib/lifecycle.mjs` → `deriveSessionState`, `reconcileCells`; matrix: "Notebook schemas (7 tools)" |
+| **execute** | Approved cell only; bounded retries; guard action against session/catalog state; no Drive mount/private upload without approval. | `lib/lifecycle.mjs` → `guardAction`, `foldRun` |
+| **persist** | Export artifacts and verify hash before release/teardown claims. | `lib/lifecycle.mjs` → `foldRun` (persist stage) |
+| **release** | Request `runtime.unassign()` in an approved cell (only sanctioned path). Never kill MCP bridge/kernel or unrelated MCP process as "cleanup". | matrix: "Release mechanics"; `lib/lifecycle.mjs` → `guardAction` |
+| **verify** | Classify evidence; release claims only supported by `VERIFIED_RELEASED` evidence — never claim "released" from absence/disconnect/reconnect. Never reconnect/probe to verify release. A reconnect can allocate a fresh runtime; a post-release run requires a new approved envelope. | `lib/lifecycle.mjs` → `classifyRelease`, `deriveSessionState`; `references/evidence-and-incidents.md` |
 
-## Hard rules
+## Hard rules (policy; decisions in core)
 
-1. **No teardown substitute.** Never kill the MCP bridge/kernel process, or an
-   unrelated MCP process, to "clean up". The only sanctioned release path is
-   `runtime.unassign()` in an approved notebook cell.
-2. **Never reconnect or probe to verify shutdown.** A reconnect can allocate a
-   fresh runtime. Verify by evidence classification, not by a new connection.
-3. **Never write proxy tokens, cookies, or credentials to logs or artifacts.**
-   The proxy token travels in the URL fragment `#mcpProxyToken=`.
-4. **No allocation without a complete approved envelope**: workload, notebook
-   identity, accelerator preference + allowed fallback, maximum allocation
-   duration, compute-unit cap (or an approved time-only fallback when the
-   rate/balance is unobtainable), approved downloads/storage destinations,
-   artifact preservation + cleanup policy.
-5. **No Drive mount or private upload without approval.**
-6. **No repeated accelerator (GPU) requests to chase better hardware.**
-7. **Distinguish observed from estimated usage.** Label every consumption
-   claim; never present an estimate as a meter reading.
+1. **No teardown substitute.** Only sanctioned release = `runtime.unassign()` in an approved cell (`guardAction`/matrix).
+2. **No reconnect/probe to verify shutdown.** Verify by evidence classification (`classifyRelease`), not a new connection.
+3. **No secrets in logs/artifacts.** Proxy token lives in URL fragment `#mcpProxyToken=`.
+4. **No allocation without complete approved envelope** (see `validateEnvelope` fields), including any post-release run (new envelope required); no Drive mount/private upload without approval.
+5. **No repeated accelerator (GPU) requests** to chase better hardware.
+6. **Label observed vs estimated usage.** Never present an estimate as a meter reading; accounting basis is time-only when CU rate/balance is unobtainable (no CU meter or budget guard).
 
 ## Enforced vs advisory (be honest)
 
 | Level | Items | Backing |
 |---|---|---|
-| **Enforced** (deterministic, test-backed) | The plugin refuses **local shell commands** (the `bash`/`shell` tool) whose text matches (i) `pkill`/`killall`/`kill $(pgrep\|ps …)` targeting a `colab-mcp` process, or (ii) `rm -r` of `/content`. | plugin guards + tests |
-| **Advisory** (agent judgment) | Envelope completeness, ownership and duplicate-allocation prevention, duration accounting, bounded retries, export/hash verification, release-evidence classification, incident escalation, no reconnect/probe to verify a release, credential hygiene, no Drive mount or private upload. The decision core makes these checkable; it does not intercept. | skill + decision core |
+| **Enforced** (deterministic, test-backed) | Plugin refuses **local shell commands** (`bash`/`shell`) whose text matches (i) `pkill`/`killall`/`kill $(pgrep\|ps …)` targeting a `colab-mcp` process, or (ii) `rm -r` of `/content`. | plugin guards + tests |
+| **Advisory** (agent judgment) | Envelope completeness, ownership/duplicate-allocation prevention, duration accounting, bounded retries, export/hash verification, release-evidence classification, incident escalation, no reconnect/probe to verify release, credential hygiene, no Drive mount/private upload. The decision core makes these checkable; it does not intercept. | skill + decision core |
 
 Notebook-cell code (`!pkill …`, `!rm -rf /content`) and MCP tool arguments are
 **never inspected**: the guard only sees the `bash`/`shell` tool's command
@@ -61,8 +50,8 @@ text, so those paths remain advisory.
 
 For Colab lifecycle, those two plugin refusals are **all** that is
 mechanically enforced. Policy text is not a budget guard. No compute-unit cap
-is claimed: the compute-unit rate and balance are unavailable in reach, so
-accounting is time-only and conservative.
+or CU guard is claimed: the compute-unit rate and balance are unavailable in
+reach, so accounting basis is time-only and conservative.
 
 ## Five state dimensions (never conflate)
 
@@ -75,30 +64,13 @@ runtime allocation status.
 
 ## References
 
-- `references/capability-matrix.md` — pinned provenance; what the server does
-  and does not expose; do-not-invent-tools caution.
-- `references/evidence-and-incidents.md` — release evidence ladder, ownership
-  ledger, timeout honesty, incident protocol, cleanup template, credential
-  hygiene.
+- `references/capability-matrix.md` — pinned provenance; capability truth; notebook schemas (7 tools); release mechanics; do-not-invent-tools. Observed scope: CPU-only live run.
+- `references/evidence-and-incidents.md` — release evidence ladder, ownership ledger, timeout honesty, incident protocol, cleanup template, credential hygiene.
 
 ## Decision core
 
-When a lifecycle decision is ambiguous, consult `lib/lifecycle.mjs`: the pure,
-zero-dep normative decision table (`validateEnvelope`, `deriveSessionState`,
-`classifyRelease`, `registerOwned`, `reconcileCells`, `guardAction`, `foldRun`)
-— 7 exports, all pinned by `tests/opencode/test-colab-lifecycle.mjs`. The core
-decides; this skill explains the policy.
-
-**Post-release semantics.** `VERIFIED_RELEASED` does not authorise new work:
-any further cell run or browser connection needs a **new** approved envelope.
-The decision core cannot express that unlock — `guardAction` allows
-allocation-capable actions again once a release is verified.
-
-## Anti-patterns
-
-- Killing anything as a teardown substitute.
-- Reconnecting to "check" a release.
-- Treating MCP disconnect, catalog revert, kernel disconnect, or an HTTP error
-  as release proof.
-- Logging a proxy token or a live notebook URL.
-- Requesting a GPU repeatedly to "see" if one is free.
+When a lifecycle decision is ambiguous, consult `lib/lifecycle.mjs`: pure,
+zero-dep, no-I/O normative decisions (7 exports): `validateEnvelope`,
+`deriveSessionState`, `registerOwned`, `reconcileCells`, `guardAction`,
+`classifyRelease`, `foldRun` — pinned by `tests/opencode/test-colab-lifecycle.mjs`.
+The core decides; this skill explains the policy.

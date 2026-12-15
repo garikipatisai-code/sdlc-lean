@@ -42,6 +42,10 @@ ${allow.map((f) => `  - ${f}`).join('\n')}
 # Plan
 
 Details here.
+
+| # | Task | Verify |
+|---|---|---|
+| 1 | Fixture task | node --version |
 `;
 
 const makeRoot = ({ gate = false } = {}) => {

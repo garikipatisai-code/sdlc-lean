@@ -10,12 +10,12 @@
 // falls back to a copy of FALLBACK_TRIO. Models not on the allowlist are
 // denied (deny-rest-by-default).
 // CROSS-PIN (MUSCLE pin, QUOTA_VOCAB_PIN@2): FALLBACK_TRIO == POOL ==
-// QUOTA_POOL == the single MUSCLE link 'console-openrouter2/baidu/ernie-5.5-flash-preview:free'. No
+// QUOTA_POOL == the single MUSCLE link 'opencode-go/muse-ember-1.1-free'. No
 // 3-tail, no round-robin. No shared import (zero-dep/V1+V2 compat). A
 // 429/provider-error on the link → resolveNextFreeLink returns null → stop +
 // escalate; never substitute another free model, never auto-paid.
 export const QUOTA_VOCAB_PIN = '2';
-export const FALLBACK_TRIO = Object.freeze(['console-openrouter2/baidu/ernie-5.5-flash-preview:free']);
+export const FALLBACK_TRIO = Object.freeze(['opencode-go/muse-ember-1.1-free']);
 export const MUSCLE_VARIANT = '';
 export const MUSCLE_VARIANTS = '';
 export const MUSCLE_PIN = MUSCLE_VARIANT ? `${FALLBACK_TRIO[0]}#${MUSCLE_VARIANT}` : FALLBACK_TRIO[0];

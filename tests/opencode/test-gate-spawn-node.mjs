@@ -50,7 +50,7 @@ test('gate spawn argv0 is resolved node, not process.execPath (stubbed spawn)', 
   fs.writeFileSync(path.join(root, 'docs', 'specs', 'spec.md'), '# Spec\n');
   fs.writeFileSync(
     path.join(root, 'docs', 'plans', 'plan.md'),
-    '---\nspec: docs/specs/spec.md\nstatus: approved\napproved_by: tester\napproved_at: 2026-10-24T00:00:00Z\nfiles:\n  - src/app.js\n---\n\n# Plan\n',
+    '---\nspec: docs/specs/spec.md\nstatus: approved\napproved_by: tester\napproved_at: 2026-10-24T00:00:00Z\nfiles:\n  - src/app.js\n---\n\n# Plan\n\n| # | Task | Verify |\n|---|---|---|\n| 1 | Fixture task | node --version |\n',
   );
   fs.writeFileSync(path.join(root, 'src', 'app.js'), '// app\n');
   const gate = spec.buildGate(root, 'docs/plans/plan.md');
@@ -96,7 +96,7 @@ test('fail-closed when marker exists but CLI unavailable; fail-open with no mark
   fs.writeFileSync(path.join(root, 'docs', 'specs', 'spec.md'), '# Spec\n');
   fs.writeFileSync(
     path.join(root, 'docs', 'plans', 'plan.md'),
-    '---\nspec: docs/specs/spec.md\nstatus: approved\napproved_by: tester\napproved_at: 2026-10-24T00:00:00Z\nfiles:\n  - src/app.js\n---\n\n# Plan\n',
+    '---\nspec: docs/specs/spec.md\nstatus: approved\napproved_by: tester\napproved_at: 2026-10-24T00:00:00Z\nfiles:\n  - src/app.js\n---\n\n# Plan\n\n| # | Task | Verify |\n|---|---|---|\n| 1 | Fixture task | node --version |\n',
   );
   fs.writeFileSync(path.join(root, 'src', 'app.js'), '// app\n');
   const gate = spec.buildGate(root, 'docs/plans/plan.md');
@@ -122,7 +122,7 @@ test('gated writes succeed when node check exits 0', (t) => {
   fs.writeFileSync(path.join(root, 'docs', 'specs', 'spec.md'), '# Spec\n');
   fs.writeFileSync(
     path.join(root, 'docs', 'plans', 'plan.md'),
-    '---\nspec: docs/specs/spec.md\nstatus: approved\napproved_by: tester\napproved_at: 2026-10-24T00:00:00Z\nfiles:\n  - src/app.js\n---\n\n# Plan\n',
+    '---\nspec: docs/specs/spec.md\nstatus: approved\napproved_by: tester\napproved_at: 2026-10-24T00:00:00Z\nfiles:\n  - src/app.js\n---\n\n# Plan\n\n| # | Task | Verify |\n|---|---|---|\n| 1 | Fixture task | node --version |\n',
   );
   fs.writeFileSync(path.join(root, 'src', 'app.js'), '// app\n');
   const gate = spec.buildGate(root, 'docs/plans/plan.md');

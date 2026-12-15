@@ -38,6 +38,10 @@ ${allow.map((f) => `  - ${f}`).join('\n')}
 ---
 
 # Plan
+
+| # | Task | Verify |
+|---|---|---|
+| 1 | Fixture task | node --version |
 `;
 
 const makeRoot = ({ files, allow } = {}) => {

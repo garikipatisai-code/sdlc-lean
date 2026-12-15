@@ -28,6 +28,10 @@ allow:
 # Plan
 
 Approve-autofill fixture body.
+
+| # | Task | Verify |
+|---|---|---|
+| 1 | Fixture task | \`node --test\` |
 `;
 
 const makeDraftRepo = (t) => {

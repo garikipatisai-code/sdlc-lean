@@ -40,6 +40,10 @@ ${allow.map((f) => `  - ${f}`).join('\n')}
 # Plan
 
 Popup-autofill fixture body.
+
+| # | Task | Verify |
+|---|---|---|
+| 1 | Fixture task | node --version |
 `;
 
 const makeDraftRoot = (t) => {

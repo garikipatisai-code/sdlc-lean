@@ -2129,7 +2129,7 @@ export const recordHostEvidence = async (event, root) => {
 // (intentional duplication: V1/V2 compat + drift risk accepted over shared-module
 // coupling). No shared import (zero-dep). Tests pin all three copies.
 // CROSS-PIN (MUSCLE pin, QUOTA_VOCAB_PIN@2): POOL == QUOTA_POOL == FALLBACK_TRIO
-// == the single MUSCLE link 'console-openrouter2/baidu/ernie-5.5-flash-preview:free'. No 3-tail, no
+// == the single MUSCLE link 'opencode-go/muse-ember-1.1-free'. No 3-tail, no
 // round-robin. A 429/provider-error on it → resolveNextFreeLink returns null →
 // stop + escalate; never substitute another free model, never auto-paid, never
 // silently downgrade quality. DENYLIST muse-spark-1.3 must match QUOTA_DENYLIST.
@@ -2137,7 +2137,7 @@ export const recordHostEvidence = async (event, root) => {
 // stricter SECRET_VALUE_RES + isSecretKey key-name guard. Patterns intentionally
 // differ (best-effort, not a guarantee); do not merge.
 export const QUOTA_VOCAB_PIN = '2';
-export const POOL = Object.freeze(['console-openrouter2/baidu/ernie-5.5-flash-preview:free']);
+export const POOL = Object.freeze(['opencode-go/muse-ember-1.1-free']);
 export const MUSCLE_VARIANT = '';
 export const MUSCLE_VARIANTS = '';
 export const MUSCLE_PIN = MUSCLE_VARIANT ? `${POOL[0]}#${MUSCLE_VARIANT}` : POOL[0];
@@ -2154,7 +2154,7 @@ export const ACCOUNTS = Object.freeze(['console-openrouter', 'console-openrouter
 // prefix). Resolver returns identity only; caller checks cost/cap — a
 // paid session model is allowed ONLY with cap+ask (cap enforced at
 // dispatch, not here).
-// MUSCLE pin: POOL is a single link (console-openrouter2/baidu/ernie-5.5-flash-preview:free). On
+// MUSCLE pin: POOL is a single link (opencode-go/muse-ember-1.1-free). On
 // 429/provider-error resolveNextFreeLink returns null → stop + escalate;
 // never substitute another free model, never auto-paid.
 // TTL/staleness (LOW): free discovery is cached for discovery only,

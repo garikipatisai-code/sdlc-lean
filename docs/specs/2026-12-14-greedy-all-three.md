@@ -1,0 +1,3 @@
+# Greedy-All-Three Spec (2026-12-14, draft — unapproved)
+Status: draft / unapproved (`approved_by`/`approved_at` empty in the plan frontmatter; human approval unverified; no active spec gate claimed).
+Goal: Every task maximizes correctness, speed, resources inside hard floors; on conflict stops, never degrades. Non-goals: no core fork, no auto-spend past cap, no skipped verification. AC1 correctness floor (fresh verify), AC2 resource ceiling (budget+merger+scope), AC3 speed-inside-floors (measurement-gated), AC4 ledger fields (run,domain,sources,claims,budget,result,verdict + cmd+outcome), AC5 stop+escalate (STOP + honest handover + CEO brief + requires_clarification).

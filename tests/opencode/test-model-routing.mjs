@@ -79,7 +79,8 @@ test('MUSCLE rows pin canonical MUSCLE_PIN with BRAIN fallback only', () => {
   assert.match(bare, /^(opencode-go\/.+-(free|contributor)|console-openrouter2?\/.*:free)$/, 'POOL[0] must be a qualified opencode-go free model');
   assert.equal(plugin.isSafeModel(bare), true, 'POOL[0] must pass isSafeModel');
   assert.equal(plugin.isDeniedModel(bare), false, 'POOL[0] must not be denied');
-  assert.equal(plugin.MUSCLE_PIN, bare, 'MUSCLE_PIN must be bare (no #variant)');
+  const expectedPin = plugin.MUSCLE_VARIANT ? `${bare}#${plugin.MUSCLE_VARIANT}` : bare;
+  assert.equal(plugin.MUSCLE_PIN, expectedPin, 'MUSCLE_PIN must equal bare POOL[0] or POOL[0]#variant');
 
   const section = doc.slice(doc.indexOf('## Model routing table'));
   const muscleRows = section.split('\n').filter((l) => /\|\s*MUSCLE\s*\|/.test(l));

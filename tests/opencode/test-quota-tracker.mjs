@@ -21,7 +21,7 @@ test('pool is exactly the single pinned free model', () => {
   assert.equal(tracker.isSecretLike(tracker.POOL[0]), false);
   assert.equal(Object.isFrozen(tracker.POOL), true);
   assert.equal(tracker.QUOTA_VOCAB_PIN, '2');
-  assert.equal(tracker.MUSCLE_PIN, tracker.POOL[0]);
+  assert.equal(tracker.MUSCLE_PIN, tracker.MUSCLE_VARIANT ? `${tracker.POOL[0]}#${tracker.MUSCLE_VARIANT}` : tracker.POOL[0]);
 });
 
 test('fallback is dynamic (no hardcoded muse literal): null default, resolver round-trip, denylist/bare/paid rejected', () => {

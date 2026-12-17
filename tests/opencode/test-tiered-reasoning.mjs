@@ -30,8 +30,9 @@ test('tiered effort: MUSCLE effort & variants match canonical MUSCLE_PIN', () =>
   assert.equal(typeof plugin.MUSCLE_VARIANT, 'string');
   assert.equal(typeof plugin.MUSCLE_VARIANTS, 'string');
   assert.ok(plugin.MUSCLE_PIN, 'canonical MUSCLE_PIN exported');
-  assert.equal(plugin.MUSCLE_PIN, plugin.POOL[0], 'MUSCLE_PIN must be bare POOL[0] (no #variant)');
-  assert.match(orchestrator, /MUSCLE is variant-less \(bare pin\)/);
+  const expectedPin = plugin.MUSCLE_VARIANT ? `${plugin.POOL[0]}#${plugin.MUSCLE_VARIANT}` : plugin.POOL[0];
+  assert.equal(plugin.MUSCLE_PIN, expectedPin, 'MUSCLE_PIN must equal bare POOL[0] or POOL[0]#variant');
+  if (plugin.MUSCLE_VARIANT) { assert.match(orchestrator, new RegExp(`MUSCLE is already pinned at \`#${esc(plugin.MUSCLE_VARIANT)}\``)); } else { assert.match(orchestrator, /MUSCLE is variant-less \(bare pin\)/); }
 });
 
 test('tiered effort: BRAIN high (orchestrator session model)', () => {

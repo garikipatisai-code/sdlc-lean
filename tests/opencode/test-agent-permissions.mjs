@@ -256,7 +256,8 @@ test('T2 pins: MUSCLE pinned to single free link, BRAIN + orchestrator UNPINNED'
   assert.equal(plugin.isDeniedModel(bare), false, 'POOL[0] must not be denylisted');
   assert.equal(plugin.isSecretLike(bare), false, 'POOL[0] must not be secret-like');
   const PIN = plugin.MUSCLE_PIN;
-  assert.equal(PIN, bare, `MUSCLE_PIN (${PIN}) must equal bare POOL[0] (${bare})`);
+  const expectedPin = plugin.MUSCLE_VARIANT ? `${bare}#${plugin.MUSCLE_VARIANT}` : bare;
+  assert.equal(PIN, expectedPin, `MUSCLE_PIN (${PIN}) must equal ${expectedPin}`);
   // BRAIN roles stay UNPINNED: no model: and UNPINNED marker present.
   for (const agent of BRAIN) {
     const { yaml } = frontmatter(`.opencode/agents/${agent}.md`);

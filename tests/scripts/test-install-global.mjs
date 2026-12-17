@@ -6,6 +6,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { pathToFileURL } from 'url';
+import { spawnSync } from 'node:child_process';
 
 const scriptURL = pathToFileURL(path.resolve(import.meta.dirname, '../../scripts/install-global.mjs')).href;
 const mod = await import(scriptURL);
@@ -236,4 +237,55 @@ test('global tier discovery resolves the installed phase ledger', async () => {
   const resolved = resolvePhaseModule({ cwd: bare, env: { XDG_CONFIG_HOME: home, HOME: home } });
   assert.equal(resolved, path.join(target, 'scripts', 'research', 'phase.mjs'));
   assert.ok(fs.existsSync(resolved), 'the resolved phase module must exist');
+});
+
+test('non-git repo records null source commit and dirty', (t) => {
+  const target = mkTmp('sdlc-src-nongit-');
+  const repo = fakeRepo(mkTmp('sdlc-repo-'));
+  t.after(() => { fs.rmSync(target, { recursive: true, force: true }); fs.rmSync(repo, { recursive: true, force: true }); });
+  mod.installGlobal({ repo, target });
+  const manifest = JSON.parse(fs.readFileSync(path.join(target, mod.MANIFEST), 'utf8'));
+  assert.deepEqual(manifest.source, { commit: null, dirty: null });
+});
+
+test('clean git repo records commit sha and dirty false', (t) => {
+  const gitCheck = spawnSync('git', ['--version']);
+  if (gitCheck.status !== 0) return;
+  const target = mkTmp('sdlc-src-clean-');
+  const repo = mkTmp('sdlc-repo-');
+  fakeRepo(repo);
+  fs.writeFileSync(path.join(repo, 'README'), 'hi');
+  assert.equal(spawnSync('git', ['init', '-q'], { cwd: repo }).status, 0);
+  assert.equal(spawnSync('git', ['add', '-A'], { cwd: repo }).status, 0);
+  assert.equal(spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '--no-gpg-sign', '-q', '-m', 'init'], { cwd: repo }).status, 0);
+  t.after(() => { fs.rmSync(target, { recursive: true, force: true }); fs.rmSync(repo, { recursive: true, force: true }); });
+  mod.installGlobal({ repo, target });
+  const manifest = JSON.parse(fs.readFileSync(path.join(target, mod.MANIFEST), 'utf8'));
+  const headRes = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' });
+  assert.equal(headRes.status, 0);
+  const head = headRes.stdout.trim();
+  assert.match(manifest.source.commit, /^[0-9a-f]{40}$/);
+  assert.equal(manifest.source.commit, head);
+  assert.equal(manifest.source.dirty, false);
+});
+
+test('dirty flag becomes true after untracked file, commit unchanged', (t) => {
+  const gitCheck = spawnSync('git', ['--version']);
+  if (gitCheck.status !== 0) return;
+  const target = mkTmp('sdlc-src-dirty-');
+  const repo = mkTmp('sdlc-repo-');
+  fakeRepo(repo);
+  fs.writeFileSync(path.join(repo, 'README'), 'hi');
+  assert.equal(spawnSync('git', ['init', '-q'], { cwd: repo }).status, 0);
+  assert.equal(spawnSync('git', ['add', '-A'], { cwd: repo }).status, 0);
+  assert.equal(spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '--no-gpg-sign', '-q', '-m', 'init'], { cwd: repo }).status, 0);
+  t.after(() => { fs.rmSync(target, { recursive: true, force: true }); fs.rmSync(repo, { recursive: true, force: true }); });
+  mod.installGlobal({ repo, target });
+  const manifest1 = JSON.parse(fs.readFileSync(path.join(target, mod.MANIFEST), 'utf8'));
+  const commitBefore = manifest1.source.commit;
+  fs.writeFileSync(path.join(repo, 'UNTRACKED'), 'x');
+  mod.installGlobal({ repo, target });
+  const manifest2 = JSON.parse(fs.readFileSync(path.join(target, mod.MANIFEST), 'utf8'));
+  assert.equal(manifest2.source.dirty, true);
+  assert.equal(manifest2.source.commit, commitBefore);
 });

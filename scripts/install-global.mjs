@@ -16,6 +16,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { spawnSync } from 'node:child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const repoRoot = path.resolve(__dirname, '..');
@@ -80,11 +81,28 @@ const readManifest = (target) => {
   }
 };
 
-const writeManifest = (target, files) => {
+const writeManifest = (target, files, source) => {
   fs.writeFileSync(path.join(target, MANIFEST), JSON.stringify({
     at: new Date().toISOString(),
+    source: source || { commit: null, dirty: null },
     files,
   }, null, 2) + '\n');
+};
+
+export const gitSource = (repo) => {
+  try {
+    const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: repo, timeout: 5000, encoding: 'utf8' });
+    if (!head || head.status !== 0) return { commit: null, dirty: null };
+    const commit = (head.stdout || '').trim();
+    const status = spawnSync('git', ['status', '--porcelain'], { cwd: repo, timeout: 5000, encoding: 'utf8' });
+    let dirty = null;
+    if (status && status.status === 0) {
+      dirty = (status.stdout || '').trim().length > 0;
+    }
+    return { commit, dirty };
+  } catch (err) {
+    return { commit: null, dirty: null };
+  }
 };
 
 // Remove empty parent dirs left behind by pruning, up to (not including) target.
@@ -106,6 +124,7 @@ export const installGlobal = ({ repo = repoRoot, target = defaultTarget() } = {}
   const installed = [];
   const skipped = new Set();
   const summary = { skills: 0, agents: 0, commands: 0, plugin: 0, tui: 0, specCheck: 0, hostEvidence: 0, research: 0, envelope: 0, autonomy: 0, ledger: 0, pruned: 0 };
+  const source = gitSource(repo);
 
   for (const src of SOURCES) {
     const from = path.join(repo, src.from);
@@ -161,7 +180,9 @@ export const installGlobal = ({ repo = repoRoot, target = defaultTarget() } = {}
     }
   }
 
-  writeManifest(target, installed);
+  writeManifest(target, installed, source);
+  summary.commit = source.commit;
+  summary.dirty = source.dirty;
   return summary;
 };
 
@@ -174,6 +195,9 @@ if (isMain) {
   try {
     const s = installGlobal({ target });
     console.log(`sdlc-lean -> ${target}`);
+    const commitShort = s.commit ? String(s.commit).slice(0, 12) : 'unknown';
+    const dirtySuffix = s.dirty === true ? ' (dirty working tree — commit and reinstall)' : (s.dirty === false ? ' (clean)' : '');
+    console.log(`  source: ${commitShort}${dirtySuffix}`);
     console.log(`  skills ${s.skills} · agents ${s.agents} · commands ${s.commands} · plugin ${s.plugin ? 'yes' : 'no'} · tui ${s.tui} · spec-check ${s.specCheck ? 'yes' : 'no'} · host-evidence ${s.hostEvidence ? 'yes' : 'no'} · research ${s.research} · envelope ${s.envelope ? 'yes' : 'no'} · autonomy ${s.autonomy ? 'yes' : 'no'} · ledger ${s.ledger ? 'yes' : 'no'} · pruned ${s.pruned}`);
     console.log('restart OpenCode to pick up changes');
   } catch (err) {

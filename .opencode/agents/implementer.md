@@ -1,10 +1,10 @@
 ---
 description: Executes one plan task with TDD, self-review, and evidence reporting
 mode: subagent
-model: opencode-go/beam-contributor#max
+model: opencode-go/iceman-contributor-free
 steps: 32
 # MUSCLE pin — single free link; must match POOL/QUOTA_POOL/FALLBACK_TRIO
-# V1 fallback header: V1 hosts ignore V2 permissions – treat as edit allow/bash allow/task deny (fail-closed).
+# V1: V2 permissions are ignored; V1 behavior is not covered or claimed safe by this change.
 permissions:
   - action: edit
     resource: "*"
@@ -13,6 +13,18 @@ permissions:
     resource: "*"
     effect: allow
   - action: task
+    resource: "*"
+    effect: deny
+  - action: "rea_*"
+    resource: "*"
+    effect: deny
+  - action: "bash_*"
+    resource: "*"
+    effect: deny
+  - action: "tui_*"
+    resource: "*"
+    effect: deny
+  - action: "playwright_*"
     resource: "*"
     effect: deny
 ---

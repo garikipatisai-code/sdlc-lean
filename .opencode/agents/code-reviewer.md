@@ -2,7 +2,7 @@
 description: Reviews diffs for correctness, security, performance, and maintainability with confidence-filtered file:line findings
 mode: subagent
 # UNPINNED – dispatched per orchestrator routing (BRAIN session / MUSCLE free-first)
-# V1 fallback header: V1 hosts ignore V2 permissions – treat as edit deny/bash deny/task deny (fail-closed).
+# V1: V2 permissions are ignored; V1 behavior is not covered or claimed safe by this change.
 # Read-only test allowlist lives in runtime seam checkReviewerBash
 # (node --test, git diff/status/log only); all other bash still denied.
 permissions:
@@ -13,6 +13,18 @@ permissions:
     resource: "*"
     effect: deny
   - action: task
+    resource: "*"
+    effect: deny
+  - action: "rea_*"
+    resource: "*"
+    effect: deny
+  - action: "bash_*"
+    resource: "*"
+    effect: deny
+  - action: "tui_*"
+    resource: "*"
+    effect: deny
+  - action: "playwright_*"
     resource: "*"
     effect: deny
 ---

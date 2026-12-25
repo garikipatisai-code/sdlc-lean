@@ -19,16 +19,7 @@ permissions:
   - action: execute
     resource: "*"
     effect: deny
-  - action: "rea_*"
-    resource: "*"
-    effect: deny
-  - action: "bash_*"
-    resource: "*"
-    effect: deny
-  - action: "tui_*"
-    resource: "*"
-    effect: deny
-  - action: "playwright_*"
+  - action: "*_*"
     resource: "*"
     effect: deny
 ---

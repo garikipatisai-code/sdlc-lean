@@ -21,16 +21,7 @@ permissions:
   - action: execute
     resource: "*"
     effect: deny
-  - action: "rea_*"
-    resource: "*"
-    effect: deny
-  - action: "bash_*"
-    resource: "*"
-    effect: deny
-  - action: "tui_*"
-    resource: "*"
-    effect: deny
-  - action: "playwright_*"
+  - action: "*_*"
     resource: "*"
     effect: deny
 ---
@@ -49,6 +40,10 @@ falsification probes (`hypothesis`, red-team harnesses) — and report verbatim:
 - exit code
 - key metric/assertion output (JSON or table)
 - pass/fail verdict and any unexpected stderr
+
+Single-Flight Long Command Guard: before re-launching any benchmark/eval expected
+to take `>60s` after a wait or stream boundary, check `pgrep -af <script>` and
+output artifact mtime first — never spawn a duplicate concurrent benchmark.
 
 Prefer `read`/`grep` tools over `sed -n` via shell.
 If a fix or commit is needed, stop and hand back to `implementer`.

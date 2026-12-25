@@ -239,6 +239,7 @@ export const rotateRuntimeMuscle = async ({
       updated_at: rt.updated_at || new Date().toISOString(),
       active_index: nextIndex >= 0 ? nextIndex : 0,
       rotated_at: new Date().toISOString(),
+      ...(rt.auto_rotate_on_429 === true ? { auto_rotate_on_429: true } : {}),
       slots: rt.slots,
     };
     writeRuntimePoolAtomic(runtimePath, updatedRecord, plugin.RUNTIME_POOL_MAX_BYTES);

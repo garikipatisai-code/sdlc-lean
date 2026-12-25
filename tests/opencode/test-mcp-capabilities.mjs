@@ -215,3 +215,29 @@ test('autoDetectCapabilities detects optional epistemic-sheaf MCP config (fail-o
     try { fs.rmSync(xdg, { recursive: true, force: true }); } catch { /* best effort */ }
   }
 });
+
+test('autoDetectCapabilities distinguishes ast-grep from Linux sg (shadow-utils)', () => {
+  const prevPath = process.env.PATH;
+  const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sdlc-lean-astgrep-'));
+  process.env.PATH = binDir;
+  try {
+    const sgBin = path.join(binDir, 'sg');
+    fs.writeFileSync(sgBin, '#!/bin/sh\nexit 0\n');
+    fs.chmodSync(sgBin, 0o755);
+    plugin.clearCapabilities();
+    plugin.autoDetectCapabilities();
+    assert.equal(plugin.hasCapability('cli:ast-grep'), false, 'bare sg must not register cli:ast-grep');
+    assert.equal(plugin.getCapability('cli:ast-grep'), null);
+
+    const astGrepBin = path.join(binDir, 'ast-grep');
+    fs.writeFileSync(astGrepBin, '#!/bin/sh\nexit 0\n');
+    fs.chmodSync(astGrepBin, 0o755);
+    plugin.autoDetectCapabilities();
+    assert.equal(plugin.hasCapability('cli:ast-grep'), true, 'executable ast-grep must register cli:ast-grep');
+    assert.equal(plugin.getCapability('cli:ast-grep').bin, astGrepBin);
+  } finally {
+    if (prevPath === undefined) delete process.env.PATH;
+    else process.env.PATH = prevPath;
+    try { fs.rmSync(binDir, { recursive: true, force: true }); } catch { /* best effort */ }
+  }
+});

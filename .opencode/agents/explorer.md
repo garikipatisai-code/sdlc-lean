@@ -21,16 +21,7 @@ permissions:
   - action: execute
     resource: "*"
     effect: deny
-  - action: "rea_*"
-    resource: "*"
-    effect: deny
-  - action: "bash_*"
-    resource: "*"
-    effect: deny
-  - action: "tui_*"
-    resource: "*"
-    effect: deny
-  - action: "playwright_*"
+  - action: "*_*"
     resource: "*"
     effect: deny
 ---
@@ -42,6 +33,7 @@ Given a question about the codebase, trace the real flow end to end and report:
 entry points, key symbols with `path:line`, call chains, what breaks if X changes,
 and dead ends already ruled out. Concise, cited, no implementation.
 
-For files >400 LOC, prefer `node ~/.config/opencode/scripts/code-outline.mjs outline|anchor <rel-path>`
-(or `sg` when `cli:ast-grep` is available) and report exact `path:start-end` + verbatim anchor lines.
-Prefer `read`/`grep`/`glob` tools over `sed`/`cat` via shell.
+For files >400 LOC, run `node ~/.config/opencode/scripts/code-outline.mjs outline|anchor|slice <rel-path>`
+first (or `ast-grep` when `cli:ast-grep` is available — never bare `sg`, which is Linux setgroups),
+then use built-in `read` (`path`, `offset`, `limit`), `grep`, and `glob` — avoid multi-call `nl -ba | sed -n`
+loops in `shell`. Report exact `path:start-end` + verbatim anchor lines.

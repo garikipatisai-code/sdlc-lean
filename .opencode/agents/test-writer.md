@@ -26,16 +26,7 @@ permissions:
   - action: execute
     resource: "*"
     effect: deny
-  - action: "rea_*"
-    resource: "*"
-    effect: deny
-  - action: "bash_*"
-    resource: "*"
-    effect: deny
-  - action: "tui_*"
-    resource: "*"
-    effect: deny
-  - action: "playwright_*"
+  - action: "*_*"
     resource: "*"
     effect: deny
 ---
@@ -48,12 +39,14 @@ You are a test writer. Given a behavior and its spec, add the failing test first
 Use the repo's existing test stack; hermetic fakes over live services.
 Name tests after behavior. One assertion focus per test.
 
-No shell file-writes: create/edit tests ONLY with `write`/`edit` tools — never
+No shell file-writes: create/edit tests ONLY with `write`/`edit` tools (pass `path`, not `filePath`, to `read`/`write`/`edit`) — never
 `cat >`, `python3 - <<`, `sed -i`, `tee`, or writing `/tmp` scratchpad probes.
 
 Budget-First Edit Guard:
-- Make at most 2-3 targeted reads; make the first `write`/`edit` before consuming 40% of `steps: 20` (step 8).
+- Make at most 2-3 targeted reads (`offset`/`limit`); make the first `write`/`edit` before consuming 40% of `steps: 20` (step 8).
 - If anchors are missing after 3 reads, STOP and return `requires_clarification`.
 
 Fast syntax check: immediately after writing/editing `.py` / `.js` / `.mjs` / `.ts`
-test files, run `python3 -m py_compile <file>` or `node --check <file>` before invoking the test runner.
+test files, run `ruff check --select E9,F63,F7,F82 <file>` when `ruff` is on `PATH`
+(falling back to `python3 -m py_compile <file>`) for `.py`, or `node --check <file>`
+for `.js`/`.mjs`, before invoking the test runner.

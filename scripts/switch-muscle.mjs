@@ -450,10 +450,15 @@ export const switchMuscle = async (options = {}) => {
     if (!runtimePath) {
       throw new Error('Cannot resolve runtime pool path (XDG_CONFIG_HOME must be absolute)');
     }
+    const existingRt = loadRuntimeMusclePool(env);
+    const autoRotate = typeof options.autoRotate === 'boolean'
+      ? options.autoRotate
+      : (existingRt?.auto_rotate_on_429 === true);
     const record = {
       schema: RUNTIME_POOL_SCHEMA,
       updated_at: new Date().toISOString(),
       active_index: 0,
+      ...(autoRotate ? { auto_rotate_on_429: true } : {}),
       slots: parsedSlots.map((s) => ({
         id: s.bareId,
         variant: s.variant,
@@ -550,6 +555,7 @@ const parseCliArgs = (argv) => {
     install: false,
     runtime: false,
     syncAgents: true,
+    autoRotate: undefined,
     rotate: false,
     pool: '',
     printEffective: false,
@@ -573,6 +579,10 @@ const parseCliArgs = (argv) => {
       opts.pool = poolArg;
     } else if (arg === '--runtime') {
       opts.runtime = true;
+    } else if (arg === '--auto-rotate') {
+      opts.autoRotate = true;
+    } else if (arg === '--no-auto-rotate') {
+      opts.autoRotate = false;
     } else if (arg === '--no-sync-agents') {
       opts.syncAgents = false;
     } else if (arg === '--rotate' || arg === '--next') {
@@ -613,6 +623,8 @@ const printHelp = () => {
       'Options:',
       '  --variants <v1|v2>   Pipe-separated variants including <variant>',
       '  --runtime            Write out-of-git ~/.config/opencode/muscle-pool.json (0o600)',
+      '  --auto-rotate        Set auto_rotate_on_429: true on --runtime (preserved by default)',
+      '  --no-auto-rotate     Clear auto_rotate_on_429 on --runtime',
       '  --no-sync-agents     Skip syncing ~/.config/opencode/agents/*.md during --runtime',
       '  --rotate, --next     Rotate active runtime slot to next healthy pool entry',
       '  --pool <s1,s2,s3>    1-3 comma-separated free MUSCLE specs (requires --runtime)',

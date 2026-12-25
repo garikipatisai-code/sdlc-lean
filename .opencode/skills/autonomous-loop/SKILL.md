@@ -89,8 +89,8 @@ flowchart LR
    approval (fallback); the plan's `files` scope bounds every later edit.
 4. **Execute** with `test-driven-development`, or `systematic-debugging` for
    bugs. If the gate blocks an edit, stop and report a deviation.
-5. **Verify** with `verification-before-completion`: run the repo's commands,
-   reuse `docs/verify-recipe.md` if it exists, else write it.
+5. **Verify** with `verification-before-completion`: run repo commands, reuse `docs/verify-recipe.md` if present, else write it.
+   For empirical tasks emitting benchmark/eval metrics, `verifier` runs `node ~/.config/opencode/scripts/metric-gate.mjs check` (if `.sdlc/baseline-metrics.json` exists) and logs via `node ~/.config/opencode/scripts/experiment-ledger.mjs log ...` so `.sdlc/experiments.jsonl` survives compaction and handoffs.
 6. **Correct**: on failure, one *implementation* fix round via
    `systematic-debugging` inside the phase; a failed dispatch or uncertain
    outcome stops for reconciliation and explicit recovery approval.

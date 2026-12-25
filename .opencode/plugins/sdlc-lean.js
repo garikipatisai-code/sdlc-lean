@@ -525,7 +525,7 @@ export const autoDetectCapabilities = (binPath) => {
       const sheafPresent = _detectMcpConfig('epistemic-sheaf', 'mcp:epistemic-sheaf');
       const serenaPresent = _detectMcpConfig('serena', 'mcp:serena');
       const context7Present = _detectMcpConfig('context7', 'mcp:context7');
-      const sgPresent = _detectPathCli('sg', 'cli:ast-grep');
+      const sgPresent = _detectPathCli('ast-grep', 'cli:ast-grep');
       const ctagsPresent = _detectPathCli('ctags', 'cli:ctags');
       return geminiPresent || legacyPresent || sheafPresent || serenaPresent || context7Present || sgPresent || ctagsPresent;
     }
@@ -2946,9 +2946,123 @@ export const appendLedger = (first, second) => {
 export const appendQuotaLedger = appendLedger;
 export const appendDispatchLedger = appendLedger;
 
+const _MUSCLE_AGENT_FILES = Object.freeze([
+  'explorer.md',
+  'implementer.md',
+  'test-writer.md',
+  'debugger.md',
+  'verifier.md',
+]);
+
+const _writeFileAtomicNoFollow = (targetPath, buf, mode, tmpPrefix) => {
+  const O_NOFOLLOW = fs.constants.O_NOFOLLOW ?? 0;
+  const dir = path.dirname(targetPath);
+  const tmpPath = path.join(dir, `${tmpPrefix}-${process.pid}-${crypto.randomBytes(6).toString('hex')}`);
+  let fd;
+  let wroteTmp = false;
+  try {
+    fd = fs.openSync(tmpPath, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | O_NOFOLLOW, mode);
+    wroteTmp = true;
+    let off = 0;
+    while (off < buf.length) {
+      off += fs.writeSync(fd, buf, off, buf.length - off);
+    }
+    fs.closeSync(fd);
+    fd = undefined;
+    try {
+      const dst = fs.lstatSync(targetPath);
+      if (dst.isSymbolicLink() || !dst.isFile()) {
+        throw new Error(`Refusing symlinked or non-regular destination: ${targetPath}`);
+      }
+    } catch (err) {
+      if (!err || err.code !== 'ENOENT') throw err;
+    }
+    fs.renameSync(tmpPath, targetPath);
+    wroteTmp = false;
+  } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch { /* already closed */ }
+    }
+    if (wroteTmp) {
+      try { fs.unlinkSync(tmpPath); } catch { /* best effort */ }
+    }
+  }
+};
+
+const _autoRotateRuntimePoolSync = (env, rt, nextSlot) => {
+  const O_NOFOLLOW = fs.constants.O_NOFOLLOW ?? 0;
+  const runtimePath = resolveRuntimePoolPath(env);
+  if (!runtimePath || !path.isAbsolute(runtimePath)) throw new Error('invalid runtime pool path');
+  const cfgDir = path.dirname(runtimePath);
+  const dirSt = fs.lstatSync(cfgDir);
+  if (dirSt.isSymbolicLink() || !dirSt.isDirectory()) throw new Error('symlinked cfgDir');
+  const poolSt = fs.lstatSync(runtimePath);
+  if (poolSt.isSymbolicLink() || !poolSt.isFile()) throw new Error('symlinked pool file');
+  const nextIndex = rt.pins.indexOf(nextSlot);
+  if (nextIndex < 0) throw new Error('nextSlot not in runtime pool');
+  const updatedRecord = {
+    schema: rt.schema,
+    updated_at: rt.updated_at || new Date().toISOString(),
+    active_index: nextIndex,
+    rotated_at: new Date().toISOString(),
+    auto_rotate_on_429: true,
+    slots: rt.slots,
+  };
+  const poolBuf = Buffer.from(JSON.stringify(updatedRecord, null, 2) + '\n', 'utf8');
+  if (poolBuf.length > RUNTIME_POOL_MAX_BYTES) throw new Error('runtime pool oversize');
+
+  const agentsDir = path.join(cfgDir, 'agents');
+  const planned = [];
+  let agentsDirExists = true;
+  try {
+    const ast = fs.lstatSync(agentsDir);
+    if (ast.isSymbolicLink() || !ast.isDirectory()) throw new Error('symlinked agentsDir');
+  } catch (err) {
+    if (err && err.code === 'ENOENT') agentsDirExists = false;
+    else throw err;
+  }
+  if (agentsDirExists) {
+    for (const file of _MUSCLE_AGENT_FILES) {
+      const target = path.join(agentsDir, file);
+      let fd;
+      let text;
+      let mode;
+      try {
+        const st = fs.lstatSync(target);
+        if (st.isSymbolicLink() || !st.isFile()) throw new Error(`symlinked agent: ${file}`);
+        fd = fs.openSync(target, fs.constants.O_RDONLY | O_NOFOLLOW);
+        const fst = fs.fstatSync(fd);
+        if (!fst.isFile()) throw new Error(`non-regular agent: ${file}`);
+        text = fs.readFileSync(fd, 'utf8');
+        mode = (fst.mode & 0o777) || 0o644;
+      } catch (err) {
+        if (err && err.code === 'ENOENT') continue;
+        throw err;
+      } finally {
+        if (fd !== undefined) {
+          try { fs.closeSync(fd); } catch { /* already closed */ }
+        }
+      }
+      const fmMatch = text.match(/^(---\r?\n)([\s\S]*?)(\r?\n---)/);
+      if (!fmMatch) throw new Error(`[${file}] missing YAML frontmatter`);
+      const matches = fmMatch[2].match(/^model:\s*\S+$/gm) || [];
+      if (matches.length !== 1) throw new Error(`[${file}] expected 1 model: line, found ${matches.length}`);
+      const nextFm = fmMatch[2].replace(/^model:\s*\S+$/m, () => `model: ${nextSlot}`);
+      const nextText = fmMatch[1] + nextFm + fmMatch[3] + text.slice(fmMatch[0].length);
+      if (nextText !== text) {
+        planned.push({ file, target, buf: Buffer.from(nextText, 'utf8'), mode });
+      }
+    }
+  }
+  for (const item of planned) {
+    _writeFileAtomicNoFollow(item.target, item.buf, item.mode, `.${item.file}.tmp`);
+  }
+  _writeFileAtomicNoFollow(runtimePath, poolBuf, 0o600, '.muscle-pool.tmp');
+};
+
 // Hook helper: 429/provider-error only → cooldown + ledger, fail-open.
 // Billing codes never trigger. Never throws.
-export const recordCooldownOnFailure = (event, root) => {
+export const recordCooldownOnFailure = (event, root, env = process.env) => {
   try {
     if (!event || typeof event !== 'object' || Array.isArray(event)) return { handled: false };
     const err = event.error ?? event.err ?? event.failure
@@ -3008,13 +3122,27 @@ export const recordCooldownOnFailure = (event, root) => {
     try {
       const failedId = safeModel || (rawStr ? rawStr.split('#')[0] : null);
       if (failedId) {
+        const rt = loadRuntimeMusclePool(env);
+        const effectivePool = rt && Array.isArray(rt.pins) && rt.pins.length >= 1
+          ? [...rt.pins]
+          : (Array.isArray(POOL) ? [...POOL] : []);
         const nextSlot = resolveNextFreeLink(
-          resolveEffectivePool(POOL, process.env),
+          effectivePool,
           failedId,
           { cooldownDir: dir },
         );
         if (nextSlot) {
-          console.error(`[sdlc-lean] cooldown recorded for ${failedId}; run: node ~/.config/opencode/scripts/rotate-muscle.mjs (next: ${nextSlot})`);
+          if (rt?.auto_rotate_on_429 === true && (env !== process.env || !process.execArgv.includes('--test'))) {
+            try {
+              _autoRotateRuntimePoolSync(env, rt, nextSlot);
+              console.error(`[sdlc-lean] cooldown recorded for ${failedId}; auto-rotated MUSCLE pin -> ${nextSlot}`);
+              return { handled: true, cooledUntil: cooldownUntil, escalated: true, rotatedTo: nextSlot };
+            } catch {
+              console.error(`[sdlc-lean] cooldown recorded for ${failedId}; run: node ~/.config/opencode/scripts/rotate-muscle.mjs (next: ${nextSlot})`);
+            }
+          } else {
+            console.error(`[sdlc-lean] cooldown recorded for ${failedId}; run: node ~/.config/opencode/scripts/rotate-muscle.mjs (next: ${nextSlot})`);
+          }
         } else {
           console.error(`[sdlc-lean] cooldown recorded for ${failedId}; all free MUSCLE slots cooling — escalate (never auto-paid)`);
         }
@@ -3200,6 +3328,7 @@ export const loadRuntimeMusclePool = (env = process.env, explicitPath) => {
     const parsed = JSON.parse(fs.readFileSync(fd, 'utf8'));
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
     if (parsed.schema !== RUNTIME_POOL_SCHEMA) return null;
+    if (parsed.auto_rotate_on_429 !== undefined && typeof parsed.auto_rotate_on_429 !== 'boolean') return null;
     if (!Array.isArray(parsed.slots) || parsed.slots.length < 1 || parsed.slots.length > 3) return null;
     const seenIds = new Set();
     const validatedSlots = [];
@@ -3239,6 +3368,9 @@ export const loadRuntimeMusclePool = (env = process.env, explicitPath) => {
     };
     if (Number.isInteger(parsed.active_index) && parsed.active_index >= 0 && parsed.active_index < validatedSlots.length) {
       out.active_index = parsed.active_index;
+    }
+    if (parsed.auto_rotate_on_429 === true) {
+      out.auto_rotate_on_429 = true;
     }
     return out;
   } catch {
@@ -4101,13 +4233,23 @@ const _extractToolCall = (p) => {
   return { toolName, toolInput };
 };
 
+const _extractContextMessages = (lookup) => {
+  if (Array.isArray(lookup)) return lookup;
+  if (Array.isArray(lookup?.data)) return lookup.data;
+  const nested = lookup?.data?.messages ?? lookup?.messages;
+  return Array.isArray(nested) ? nested : null;
+};
+const _isUserMessage = (m) => Boolean(
+  m && (m.type === 'user' || m.role === 'user' || m.info?.role === 'user' || m.info?.type === 'user'),
+);
+
 export const countRootReconCalls = (messages, { warnAt = 15 } = {}) => {
   try {
     if (!Array.isArray(messages) || !Number.isFinite(warnAt) || warnAt < 1) return null;
     let startIdx = 0;
     for (let i = messages.length - 1; i >= 0; i -= 1) {
       const m = messages[i];
-      if (m && (m.role === 'user' || m.info?.role === 'user')) {
+      if (_isUserMessage(m)) {
         startIdx = i;
         break;
       }
@@ -4269,9 +4411,9 @@ async function setup(ctx) {
           console.error('[sdlc-lean] prompt context lookup failed, skipping:', err);
           return;
         }
-        const messages = lookup?.data?.messages ?? lookup?.messages;
+        const messages = _extractContextMessages(lookup);
         if (!Array.isArray(messages)) return;
-        if (messages.some((m) => m?.role === 'user' || m?.info?.role === 'user')) return;
+        if (messages.some(_isUserMessage)) return;
         if (typeof ctx.session.get === 'function'
           && (await isChildSession((id) => ctx.session.get({ sessionID: id }), sessionID))) return;
         const bootstrap = getBootstrapContent();
@@ -4339,7 +4481,7 @@ async function setup(ctx) {
             budgetInput = event.messages;
           } else if (sessionID && typeof ctx.session.context === 'function') {
             const lookup = await ctx.session.context({ sessionID });
-            const messages = lookup?.data?.messages ?? lookup?.messages;
+            const messages = _extractContextMessages(lookup);
             if (Array.isArray(messages)) budgetInput = messages;
           }
           const nudge = budgetInput !== null ? checkContextBudget(budgetInput) : null;

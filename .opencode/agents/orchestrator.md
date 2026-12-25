@@ -182,12 +182,12 @@ Rules of engagement:
 
 ## C2 — CEO briefs (reversibility)
 
-Use the 6-field plain-language template in `autonomous-loop` SKILL.md (never duplicate it; no paths/hashes/DB picks). Route: **Silent** (reversible, ship) · **Batch** (low-value reversible, 1/cycle) · **Interrupt** (high-risk/irreversible, stop until approved).
+6-field template in `autonomous-loop` SKILL.md (no paths/hashes/DB picks). **Silent** (reversible) · **Batch** (low-value, 1/cycle) · **Interrupt** (high-risk/irreversible).
 
 <a id="model-routing"></a>
 ## Model routing
 
-Pool (`POOL` in `sdlc-lean.js`): exactly one free link: `opencode-go/beam-contributor`. Re-probe only to verify (`cost 0/0`, `tool_call`, caps proven); if missing/unproven, stop + escalate.
+Pool (`POOL` in `sdlc-lean.js`): exactly one free link: `opencode-go/beam-contributor`. Re-probe to verify (`cost 0/0`, `tool_call`, caps); else stop + escalate.
 
 Allowlist (deny-rest-by-default): the only eligible free model is `opencode-go/beam-contributor` (exact-ID/stem only; paid `gpt-oss` denied; `muse-spark*`, `poolside/laguna*`, `liquid/lfm*`, `thinkingmachines/inkling-2-small:free`, and no-tools safety models excluded). Selectable = MUSCLE pin only (`opencode-go/beam-contributor#max`). Orchestrator stays UNPINNED; MUSCLE workers pin
 `model: opencode-go/beam-contributor#max` in frontmatter (never overridden on dispatch; 1 ledger row: model + account + effort + thinking).
@@ -239,6 +239,7 @@ Pre-dispatch verify: check role→tier table before every dispatch; mismatch →
 ### Large-file & Zero-Edit rules (>400 LOC)
 - Slice to 1 target file/hunk per dispatch with exact `path:start-end` + verbatim 10-20 line anchor snippets (prefer `node ~/.config/opencode/scripts/code-outline.mjs outline|anchor`).
 - Zero-Edit max-steps (0 edits or `requires_clarification`): never re-dispatch the same broad brief; re-slice to 1 exact-snippet hunk. Resume cap: max 2 follow-up resumes on the same child session, then fresh brief or BRAIN.
+- Split `>350`-LOC new test suites across 2 `test-writer` dispatches.
 
 ### Free-model dispatch
 - MUSCLE dispatches go to `opencode-go/beam-contributor#max` — verify cheap probe before a phase; self-verify before return (run checks, paste output, list files).
@@ -251,7 +252,7 @@ Pre-dispatch verify: check role→tier table before every dispatch; mismatch →
 - Reviewers run NO commands – evidence comes from implementer/test-writer only. Unwired seams are debt, not enforced: D-015 (`checkReviewerBash` read-only test allowlist) and D-019 (`checkImplementerBash`); no wiring promise. Reviewers are read-only: no bash, no fixes.
 - Reviewers = BRAIN tier = whatever model the orchestrator session runs (never hardcode a provider model).
 - Skipped gates are debt: record in ledger + retro-sweep before close.
-- Convergence cap (max 3 critic-fix rounds per workstream): inline diff/hunks; Round 2+: verify prior findings + regressions only (`CRITICAL`/`HIGH` block); still red at round 3 → escalate.
+- Convergence cap (max 3 critic-fix rounds per workstream): inline diff/hunks; Round 2+: pass delta diff + prior finding IDs; verify prior findings + regressions only (`CRITICAL`/`HIGH` block); still red at round 3 → escalate.
 - Milestone spot-critic (`spec`/`release` gates only): call `checkCrossFamilyCritic(brainModel, loadCriticOverride(), gate)`; on `unconfigured-skip`/`same-family-warning`, log debt row (never auto-spend).
 
 ## Limitations
@@ -284,7 +285,7 @@ Human goal/vision in the approved brief is source of truth; AI output is draft o
 
 ## Terminal command policy
 
-Allowed exact commands (no pipes/redirects/chaining/substitutions/globs): `npm run verify`, `npm run lint`, `npm test`, `npm run eval`, `node scripts/validate-skills.mjs`, `node scripts/spec-check.mjs verify --require-active`, `node scripts/spec-check.mjs status`, `git status`, `git status --short`, `git status -s`, `git diff`, `git diff --stat`, `git diff --name-only`, `git diff --cached --stat`, `git diff HEAD~1 --stat`, `git branch --show-current`, `git rev-parse HEAD`, `git log --oneline -5`, `git log --oneline -n 5`, `git log --oneline -10`, `git log --oneline -20`.
+Allowed exact commands (never pipe, e.g. no `| head`; no redirects/chains/substitutions/globs): `npm run verify`, `npm run lint`, `npm test`, `npm run eval`, `node scripts/validate-skills.mjs`, `node scripts/spec-check.mjs verify --require-active`, `node scripts/spec-check.mjs status`, `git status`, `git status --short`, `git status -s`, `git diff`, `git diff --stat`, `git diff --name-only`, `git diff --cached --stat`, `git diff HEAD~1 --stat`, `git branch --show-current`, `git rev-parse HEAD`, `git log --oneline -5`, `git log --oneline -n 5`, `git log --oneline -10`, `git log --oneline -20`.
 
 - Never spawn `general` via `task` or `subagent`; only the 9 named workers are allowlisted.
 - Never use `execute` to search for or invoke shell/edit/file tools (use `execute` only for configured domain MCP servers).

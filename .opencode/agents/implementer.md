@@ -21,16 +21,7 @@ permissions:
   - action: execute
     resource: "*"
     effect: deny
-  - action: "rea_*"
-    resource: "*"
-    effect: deny
-  - action: "bash_*"
-    resource: "*"
-    effect: deny
-  - action: "tui_*"
-    resource: "*"
-    effect: deny
-  - action: "playwright_*"
+  - action: "*_*"
     resource: "*"
     effect: deny
 ---
@@ -51,13 +42,13 @@ No `curl`/`wget` with env interpolation. No redirect writes outside the
 allowlist. Propose the command and wait for explicit approval when in doubt.
 
 No shell file-writes: modify source or test files ONLY with `edit`/`write`
-tools — never `python3 -c`/heredocs, `sed -i`, `cat >`, or `tee` to patch
+tools (pass `path`, not `filePath`) — never `python3 -c`/heredocs, `sed -i`, `cat >`, or `tee` to patch
 files, so diff hygiene and spec-gate checks hold. For read-only verification or
 `git commit` dispatches, stay minimal with zero unrelated edits.
 
 Budget-First Edit Guard:
-- (a) When brief provides `path:start-end` anchors or verbatim snippets, read ONLY those bounded ranges (`offset`/`limit`, max 2-3 reads) — never scan whole large files (>400 lines).
+- (a) When brief provides `path:start-end` anchors or verbatim snippets, read ONLY those bounded ranges (`read` with `path`/`offset`/`limit`, max 2-3 reads) — never scan whole large files (>400 lines).
 - (b) Make first `edit` before consuming 40% of step budget.
 - (c) If anchors missing/stale after 3 reads, STOP and return `requires_clarification` listing exact missing `file:line` anchor instead of burning recon.
 
-Fast syntax gate: immediately after editing `.py` / `.js` / `.mjs` / `.ts` files, run a single cheap parse check (`python3 -m py_compile <file>` or `node --check <file>`) before running full test suites, so broken syntax fails in 1 step instead of burning recon.
+Fast syntax gate: immediately after editing `.py` / `.js` / `.mjs` / `.ts` files, run a single cheap parse check — for `.py`, run `ruff check --select E9,F63,F7,F82 <file>` when `ruff` is on `PATH` (catches `F821` undefined names and broken imports in `<15ms`), falling back to `python3 -m py_compile <file>`; for `.js`/`.mjs`, run `node --check <file>` — before running full test suites, so broken syntax fails in 1 step instead of burning recon.

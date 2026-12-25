@@ -18,6 +18,7 @@ Use this checklist for empirical or algorithmic R&D changes where static review 
 2. **Property-based invariant fuzzing**
    - Run targeted fuzzing with the repo's native library: **Hypothesis** (Python), **`fast-check`** (JS/TS), or **`proptest`** (Rust).
    - Check commutativity, idempotence, round-trip serialization, boundary inputs, Unicode/control characters, `NaN`/`Infinity`, and empty/singleton sets.
+   - Install Python Layer 2–3 tools inside project R&D virtualenvs via `uv pip install hypothesis z3-solver`.
 
 3. **Symbolic / algebraic verification**
    - Use **SymPy** or **Z3** to check closed-form equations, inequalities, monotonicity, conservation laws, normalization bounds, or finite-state protocol invariants.

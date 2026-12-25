@@ -97,17 +97,14 @@ test('explorer.md: V2 read-only reconnaissance (edit deny, shell ask, task/subag
       { action: 'task', resource: '*', effect: 'deny' },
       { action: 'subagent', resource: '*', effect: 'deny' },
       { action: 'execute', resource: '*', effect: 'deny' },
-      { action: 'rea_*', resource: '*', effect: 'deny' },
-      { action: 'bash_*', resource: '*', effect: 'deny' },
-      { action: 'tui_*', resource: '*', effect: 'deny' },
-      { action: 'playwright_*', resource: '*', effect: 'deny' },
+      { action: '*_*', resource: '*', effect: 'deny' },
     ],
-    'explorer.md: permissions must be edit "*" deny, shell "*" ask, task/subagent/execute "*" deny, then rea_*/bash_*/tui_*/playwright_* denies',
+    'explorer.md: permissions must be edit "*" deny, shell "*" ask, task/subagent/execute "*" deny, then "*_*" deny',
   );
 });
 
 
-test('verifier.md: V2 read-only runner (edit/task/subagent/execute deny, shell allow, nested command-surface denies)', () => {
+test('verifier.md: V2 read-only runner (edit/task/subagent/execute deny, shell allow, "*_*" deny)', () => {
   const { yaml } = frontmatter('.opencode/agents/verifier.md');
   assert.equal(top(yaml, 'permission'), null, 'verifier.md: V1 singular "permission:" must not be used');
   const permissions = section(yaml, 'permissions');
@@ -119,12 +116,9 @@ test('verifier.md: V2 read-only runner (edit/task/subagent/execute deny, shell a
       { action: 'task', resource: '*', effect: 'deny' },
       { action: 'subagent', resource: '*', effect: 'deny' },
       { action: 'execute', resource: '*', effect: 'deny' },
-      { action: 'rea_*', resource: '*', effect: 'deny' },
-      { action: 'bash_*', resource: '*', effect: 'deny' },
-      { action: 'tui_*', resource: '*', effect: 'deny' },
-      { action: 'playwright_*', resource: '*', effect: 'deny' },
+      { action: '*_*', resource: '*', effect: 'deny' },
     ],
-    'verifier.md: permissions must deny edit/task/subagent/execute, allow shell, and trail with nested denies',
+    'verifier.md: permissions must deny edit/task/subagent/execute, allow shell, and trail with "*_*" deny',
   );
 });
 
@@ -332,26 +326,26 @@ test('all sdlc-lean agents deny rea_* MCP tools; orchestrator denies execute-nes
       !text.includes('treat as edit deny/bash deny/task deny (fail-closed)'),
       `${agent}.md: stale V1 fallback fail-closed comment must be absent`,
     );
-    if (agent === 'planner') {
-      assert.deepEqual(
-        parsed[parsed.length - 1],
-        { action: '*_*', resource: '*', effect: 'deny' },
-        'planner.md: last permission rule must be *_* "*" deny',
-      );
+    if (agent === 'orchestrator') {
       assert.ok(
-        !parsed.some((r) => r.action === 'rea_*'),
-        'planner.md: rea_* rule must be absent when *_* deny is present',
+        parsed.some((r) => r.action === 'rea_*' && r.resource === '*' && r.effect === 'deny'),
+        'orchestrator.md: permissions must include rea_* "*" deny',
+      );
+      assert.deepEqual(
+        parsed.slice(-4),
+        expectedNested,
+        'orchestrator.md: final 4 permission rules must be rea_*, bash_*, tui_*, playwright_* denies in order',
       );
       continue;
     }
-    assert.ok(
-      parsed.some((r) => r.action === 'rea_*' && r.resource === '*' && r.effect === 'deny'),
-      `${agent}.md: permissions must include rea_* "*" deny`,
-    );
     assert.deepEqual(
-      parsed.slice(-4),
-      expectedNested,
-      `${agent}.md: final 4 permission rules must be rea_*, bash_*, tui_*, playwright_* denies in order`,
+      parsed[parsed.length - 1],
+      { action: '*_*', resource: '*', effect: 'deny' },
+      `${agent}.md: last permission rule must be *_* "*" deny`,
+    );
+    assert.ok(
+      !parsed.some((r) => r.action === 'rea_*'),
+      `${agent}.md: rea_* rule must be absent when *_* deny is present`,
     );
   }
   // keep expectedRea referenced for clarity of contract
@@ -372,12 +366,9 @@ test('test-writer.md: V2 test-only edit scope', () => {
       { action: 'task', resource: '*', effect: 'deny' },
       { action: 'subagent', resource: '*', effect: 'deny' },
       { action: 'execute', resource: '*', effect: 'deny' },
-      { action: 'rea_*', resource: '*', effect: 'deny' },
-      { action: 'bash_*', resource: '*', effect: 'deny' },
-      { action: 'tui_*', resource: '*', effect: 'deny' },
-      { action: 'playwright_*', resource: '*', effect: 'deny' },
+      { action: '*_*', resource: '*', effect: 'deny' },
     ],
-    'test-writer.md: permissions must be edit "*" deny, then edit "tests/**" allow, then shell "*" ask, then task/subagent/execute "*" deny, then rea_*/bash_*/tui_*/playwright_* denies',
+    'test-writer.md: permissions must be edit "*" deny, then edit "tests/**" allow, then shell "*" ask, then task/subagent/execute "*" deny, then "*_*" deny',
   );
   assert.match(
     text,

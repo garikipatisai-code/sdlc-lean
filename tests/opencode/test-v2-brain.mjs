@@ -692,3 +692,61 @@ test('context hook: stays clean below threshold, nudges at warn/handoff, recon n
   await requireHook(childCtx, 'context')(childResumeEvt);
   assert.deepEqual(childResumeEvt.system, []);
 });
+
+// --- OpenCode 2.6.7 bare-array session.context & type:'user' shape ----------
+test('prompt: bare-array session.context [] injects bootstrap and updates status.json', async (t) => {
+  const root = tempRoot(t);
+  const ctx = await setup({ root, sessionContext: async () => [] });
+  const promptHook = requireHook(ctx, 'prompt');
+  const bootstrap = plugin.getBootstrapContent();
+
+  const event = { sessionID: 'sess-v267-turn1', prompt: { text: 'hello' } };
+  await promptHook(event);
+
+  assert.equal(event.prompt.text, `hello\n\n${bootstrap}`);
+  const status = plugin.getStatus();
+  assert.ok(status && status.sessionID === 'sess-v267-turn1' && status.active === true);
+});
+
+test('prompt: bare-array session.context with type:user skips bootstrap injection', async (t) => {
+  const root = tempRoot(t);
+  const ctx = await setup({ root, sessionContext: async () => [{ type: 'user', text: 'hi' }] });
+  const promptHook = requireHook(ctx, 'prompt');
+
+  const event = { sessionID: 'sess-v267-turn2', prompt: { text: 'follow-up' } };
+  await promptHook(event);
+
+  assert.equal(event.prompt.text, 'follow-up');
+});
+
+test('context hook: { data: [...] } triggers checkContextBudget handoff nudge', async (t) => {
+  const root = tempRoot(t);
+  const ctx = await setup({
+    root,
+    sessionContext: async () => ({
+      data: [{ type: 'assistant', tokens: { input: 205000, output: 100 } }],
+    }),
+  });
+  const contextHook = requireHook(ctx, 'context');
+
+  const event = { sessionID: 'sess-v267-handoff', system: [] };
+  await contextHook(event);
+
+  assert.equal(event.system.length, 1);
+  assert.match(event.system[0].text, /handoff/i);
+});
+
+test('countRootReconCalls: resets window on Session.Message.Info type:user', () => {
+  const reconParts = (n) => Array.from({ length: n }, () => ({
+    type: 'tool',
+    name: 'read',
+    state: { input: { path: 'src/a.js' } },
+  }));
+  const msgs = [
+    { type: 'user', parts: [] },
+    { type: 'assistant', parts: reconParts(18) },
+    { type: 'user', text: 'next turn' },
+    { type: 'assistant', parts: reconParts(2) },
+  ];
+  assert.equal(plugin.countRootReconCalls(msgs), null);
+});

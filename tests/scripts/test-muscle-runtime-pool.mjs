@@ -278,3 +278,119 @@ test('rotateRuntimeMuscle rotates slot1 -> slot2 -> slot3 -> exit 1 (all cooling
   assert.match(fs.readFileSync(path.join(agentsDir, 'implementer.md'), 'utf8'), /ernie-5\.5-flash-preview:free#high/);
   assert.equal(s3, 'console-openrouter2/baidu/ernie-5.5-flash-preview:free#high');
 });
+
+test('auto_rotate_on_429: validation, opt-in atomic rotation, symlink fail-open, and rotate/switch preservation', async (t) => {
+  const rotatePath = path.join(repoRoot, 'scripts/rotate-muscle.mjs');
+  const rotator = await import(pathToFileURL(rotatePath).href);
+  const switcher = await import(pathToFileURL(switchPath).href);
+
+  // Helper to seed a clean runtime pool + 5 installed agents
+  const seed = (extraPoolFields = {}) => {
+    const xdg = mkTmp(t, 'sdlc-autorot-xdg-');
+    const repo = mkTmp(t, 'sdlc-autorot-repo-');
+    const cfgDir = path.join(xdg, 'opencode');
+    const agentsDir = path.join(cfgDir, 'agents');
+    fs.mkdirSync(agentsDir, { recursive: true });
+    for (const name of rotator.MUSCLE_AGENT_FILES) {
+      fs.writeFileSync(path.join(agentsDir, name), `---\ndescription: t\nmodel: opencode-go/subq-savant-1.4-free#max\n---\nbody\n`);
+    }
+    writePool(xdg, { ...VALID_POOL, ...extraPoolFields });
+    return { xdg, repo, cfgDir, agentsDir, poolPath: path.join(cfgDir, 'muscle-pool.json'), env: { XDG_CONFIG_HOME: xdg } };
+  };
+
+  // Invalid non-boolean auto_rotate_on_429 fails strict validation
+  const bad = seed({ auto_rotate_on_429: 'yes' });
+  assert.equal(plugin.loadRuntimeMusclePool(bad.env), null);
+
+  // 1. Absent or false -> cooldown written, agents untouched, no rotatedTo
+  for (const extra of [{}, { auto_rotate_on_429: false }]) {
+    const fx = seed(extra);
+    const res = plugin.recordCooldownOnFailure(
+      { error: { status: 429, message: 'Too Many Requests' }, model: 'opencode-go/subq-savant-1.4-free#max' },
+      fx.repo,
+      fx.env,
+    );
+    assert.equal(res.handled, true);
+    assert.equal(res.escalated, true);
+    assert.equal(res.rotatedTo, undefined);
+    assert.match(fs.readFileSync(path.join(fx.agentsDir, 'implementer.md'), 'utf8'), /subq-savant-1\.4-free#max/);
+    assert.ok(plugin.readCooldowns(path.join(fx.repo, '.sdlc')).length >= 1);
+  }
+
+  // 2. auto_rotate_on_429: true -> rotates slot1 -> slot2 atomically across agents/*.md and muscle-pool.json
+  const fxOn = seed({ auto_rotate_on_429: true });
+  const loadedOn = plugin.loadRuntimeMusclePool(fxOn.env);
+  assert.equal(loadedOn.auto_rotate_on_429, true);
+  const resOn = plugin.recordCooldownOnFailure(
+    { error: { status: 429, message: 'Too Many Requests' }, model: 'opencode-go/subq-savant-1.4-free#max' },
+    fxOn.repo,
+    fxOn.env,
+  );
+  assert.equal(resOn.handled, true);
+  assert.equal(resOn.rotatedTo, 'opencode-go/iceman-contributor-free');
+  for (const name of rotator.MUSCLE_AGENT_FILES) {
+    assert.match(fs.readFileSync(path.join(fxOn.agentsDir, name), 'utf8'), /model: opencode-go\/iceman-contributor-free/);
+  }
+  const poolAfter = JSON.parse(fs.readFileSync(fxOn.poolPath, 'utf8'));
+  assert.equal(poolAfter.active_index, 1);
+  assert.equal(poolAfter.auto_rotate_on_429, true);
+  assert.ok(typeof poolAfter.rotated_at === 'string' && poolAfter.rotated_at.length > 0);
+  assert.equal(fs.statSync(fxOn.poolPath).mode & 0o777, 0o600);
+
+  // 3. Symlinked agents/implementer.md -> refused fail-open without throwing, cooldown still recorded
+  const fxSym = seed({ auto_rotate_on_429: true });
+  const extTarget = path.join(mkTmp(t, 'sdlc-autorot-ext-'), 'victim.md');
+  fs.writeFileSync(extTarget, '---\nmodel: opencode-go/subq-savant-1.4-free#max\n---\n');
+  fs.unlinkSync(path.join(fxSym.agentsDir, 'implementer.md'));
+  fs.symlinkSync(extTarget, path.join(fxSym.agentsDir, 'implementer.md'));
+  const resSym = plugin.recordCooldownOnFailure(
+    { error: { status: 429, message: 'Too Many Requests' }, model: 'opencode-go/subq-savant-1.4-free#max' },
+    fxSym.repo,
+    fxSym.env,
+  );
+  assert.equal(resSym.handled, true);
+  assert.equal(resSym.rotatedTo, undefined);
+  assert.ok(plugin.readCooldowns(path.join(fxSym.repo, '.sdlc')).length >= 1);
+  assert.match(fs.readFileSync(extTarget, 'utf8'), /subq-savant-1\.4-free#max/);
+  assert.equal(JSON.parse(fs.readFileSync(fxSym.poolPath, 'utf8')).active_index, undefined);
+
+  // 4. rotateRuntimeMuscle preserves auto_rotate_on_429: true
+  const rotRes = await rotator.rotateRuntimeMuscle({
+    root: fxOn.repo,
+    env: fxOn.env,
+  });
+  assert.equal(rotRes.ok, true);
+  assert.equal(rotRes.nextPin, 'console-openrouter2/baidu/ernie-5.5-flash-preview:free#high');
+  assert.equal(JSON.parse(fs.readFileSync(fxOn.poolPath, 'utf8')).auto_rotate_on_429, true);
+
+  // switch-muscle --runtime preserves auto_rotate_on_429: true and supports --auto-rotate / --no-auto-rotate
+  const catalog = [
+    { id: 'opencode-go/subq-savant-1.4-free', cost: { input: 0, output: 0 }, capabilities: { tools: true, tool_call: true, text: true } },
+    { id: 'opencode-go/iceman-contributor-free', cost: { input: 0, output: 0 }, capabilities: { tools: true, tool_call: true, text: true } },
+  ];
+  await switcher.switchMuscle({
+    runtime: true,
+    pool: 'opencode-go/subq-savant-1.4-free#max,opencode-go/iceman-contributor-free',
+    probeData: catalog,
+    env: fxOn.env,
+  });
+  assert.equal(JSON.parse(fs.readFileSync(fxOn.poolPath, 'utf8')).auto_rotate_on_429, true);
+
+  const cacheFile = path.join(mkTmp(t, 'sdlc-autorot-cache-'), 'cache.json');
+  fs.writeFileSync(cacheFile, JSON.stringify({ fetched_at: new Date().toISOString(), catalog }));
+  const offRes = spawnSync(
+    process.execPath,
+    [switchPath, '--runtime', '--no-auto-rotate', '--pool', 'opencode-go/subq-savant-1.4-free#max,opencode-go/iceman-contributor-free', '--probe-cache', cacheFile],
+    { encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: fxOn.xdg } },
+  );
+  assert.equal(offRes.status, 0, offRes.stderr);
+  assert.equal(JSON.parse(fs.readFileSync(fxOn.poolPath, 'utf8')).auto_rotate_on_429, undefined);
+
+  const onRes = spawnSync(
+    process.execPath,
+    [switchPath, '--runtime', '--auto-rotate', '--pool', 'opencode-go/subq-savant-1.4-free#max,opencode-go/iceman-contributor-free', '--probe-cache', cacheFile],
+    { encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: fxOn.xdg } },
+  );
+  assert.equal(onRes.status, 0, onRes.stderr);
+  assert.equal(JSON.parse(fs.readFileSync(fxOn.poolPath, 'utf8')).auto_rotate_on_429, true);
+});

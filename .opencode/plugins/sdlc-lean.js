@@ -879,7 +879,8 @@ const pathsFromPatch = (text) => {
 };
 
 // Parse a bash/shell command for file-write targets introduced by redirects
-// (`>`, `>>`), `tee`, and `sed -i`. Returns an array of target path strings.
+// (`>`, `>>`), `tee`, `sed -i`, and unambiguous inline Python/Node writes.
+// Returns an array of target path strings.
 // Fail-open by design: unparseable or complex commands yield [] so callers
 // treat them as non-mutating (no block). Pure string parsing, no I/O.
 export const parseBashWriteTargets = (command) => {
@@ -897,11 +898,11 @@ export const parseBashWriteTargets = (command) => {
   }
   for (const m of s.matchAll(/\btee\b([^;|&]*)/g)) {
     const seg = m[1] || '';
-    for (const tok of seg.trim().split(/\\s+/)) {
+    for (const tok of seg.trim().split(/\s+/)) {
       if (!tok) continue;
       if (tok.startsWith('-')) continue;
       const t = tok.replace(/^['"]+|['"]+$/g, '');
-      if (t && !/^[|;&]/.test(t)) out.push(t);
+      if (t && t !== '/dev/null' && !/^[|;&]/.test(t)) out.push(t);
     }
   }
   for (const m of s.matchAll(/\bsed\b[^;|&]*/g)) {
@@ -911,8 +912,20 @@ export const parseBashWriteTargets = (command) => {
     const nonOpt = toks.filter((t) => !t.startsWith('-'));
     if (nonOpt.length >= 2) {
       const t = nonOpt[nonOpt.length - 1].replace(/^['"]+|['"]+$/g, '');
-      if (t) out.push(t);
+      if (t && t !== '/dev/null') out.push(t);
     }
+  }
+  for (const m of s.matchAll(/\bopen\(\s*(['"])([^'"]+)\1\s*,\s*['"](?:[wax]|[^'"]*\+)[^'"]*['"]/g)) {
+    const t = String(m[2] || '').trim();
+    if (t && t !== '/dev/null') out.push(t);
+  }
+  for (const m of s.matchAll(/\bPath\(\s*(['"])([^'"]+)\1\s*\)\s*\.\s*write_(?:text|bytes)\s*\(/g)) {
+    const t = String(m[2] || '').trim();
+    if (t && t !== '/dev/null') out.push(t);
+  }
+  for (const m of s.matchAll(/\b(?:writeFile|appendFile)(?:Sync)?\(\s*(['"])([^'"]+)\1/g)) {
+    const t = String(m[2] || '').trim();
+    if (t && t !== '/dev/null') out.push(t);
   }
   return [...new Set(out)];
 };
@@ -2992,6 +3005,23 @@ export const recordCooldownOnFailure = (event, root) => {
       ledgerRow.outcome = 'cooldown';
       appendLedger(dir, ledgerRow);
     }
+    try {
+      const failedId = safeModel || (rawStr ? rawStr.split('#')[0] : null);
+      if (failedId) {
+        const nextSlot = resolveNextFreeLink(
+          resolveEffectivePool(POOL, process.env),
+          failedId,
+          { cooldownDir: dir },
+        );
+        if (nextSlot) {
+          console.error(`[sdlc-lean] cooldown recorded for ${failedId}; run: node ~/.config/opencode/scripts/rotate-muscle.mjs (next: ${nextSlot})`);
+        } else {
+          console.error(`[sdlc-lean] cooldown recorded for ${failedId}; all free MUSCLE slots cooling — escalate (never auto-paid)`);
+        }
+      }
+    } catch {
+      // fail-open: never break cooldown recording
+    }
     return { handled: true, cooledUntil: cooldownUntil, escalated: true };
   } catch {
     return { handled: false };
@@ -3199,12 +3229,16 @@ export const loadRuntimeMusclePool = (env = process.env) => {
       validatedSlots.push(entry);
       pins.push(variant ? `${id}#${variant}` : id);
     }
-    return {
+    const out = {
       schema: RUNTIME_POOL_SCHEMA,
       updated_at: typeof parsed.updated_at === 'string' ? parsed.updated_at : null,
       slots: validatedSlots,
       pins,
     };
+    if (Number.isInteger(parsed.active_index) && parsed.active_index >= 0 && parsed.active_index < validatedSlots.length) {
+      out.active_index = parsed.active_index;
+    }
+    return out;
   } catch {
     return null;
   } finally {
@@ -3958,8 +3992,38 @@ export const checkCrossFamilyCritic = (brainModelId, criticConfig, gate = 'spec'
   };
 };
 
-// --- Context-rot budget nudge (Phase A2, pure & fail-open) -----------------
-export const checkContextBudget = (input, { warnTokens = 180000, hardTokens = 240000 } = {}) => {
+// --- Context-rot budget nudge & root recon guard (Phase A2 + D1, fail-open) -
+const _CONTEXT_PART_CHAR_CAP = 200000;
+const _positiveFinite = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
+const _reportedTokenSize = (tok) => {
+  if (!tok || typeof tok !== 'object' || Array.isArray(tok)) return 0;
+  return _positiveFinite(tok.input) + _positiveFinite(tok.cache?.read) + _positiveFinite(tok.output);
+};
+const _cappedLen = (val) => {
+  if (val == null) return 0;
+  if (typeof val === 'string') return Math.min(val.length, _CONTEXT_PART_CHAR_CAP);
+  if (typeof val === 'object') {
+    try {
+      const str = JSON.stringify(val);
+      return typeof str === 'string' ? Math.min(str.length, _CONTEXT_PART_CHAR_CAP) : 0;
+    } catch {
+      return 0;
+    }
+  }
+  return 0;
+};
+const _partChars = (p) => {
+  if (!p) return 0;
+  if (typeof p === 'string') return Math.min(p.length, _CONTEXT_PART_CHAR_CAP);
+  if (typeof p !== 'object') return 0;
+  let total = _cappedLen(p.text) + _cappedLen(p.reasoning);
+  if (p.state && typeof p.state === 'object') {
+    total += _cappedLen(p.state.input) + _cappedLen(p.state.content) + _cappedLen(p.state.output);
+  }
+  return total;
+};
+
+export const checkContextBudget = (input, { warnTokens = 140000, hardTokens = 200000 } = {}) => {
   try {
     if (!Number.isFinite(warnTokens) || !Number.isFinite(hardTokens) || warnTokens < 0 || hardTokens < warnTokens) {
       return null;
@@ -3969,29 +4033,35 @@ export const checkContextBudget = (input, { warnTokens = 180000, hardTokens = 24
       if (!Number.isFinite(input) || input < 0) return null;
       tokens = input;
     } else if (Array.isArray(input)) {
-      let chars = 0;
+      let maxReported = 0;
       for (const msg of input) {
-        if (!msg) continue;
-        if (typeof msg === 'string') {
-          chars += msg.length;
-          continue;
-        }
-        if (typeof msg.content === 'string') chars += msg.content.length;
-        else if (typeof msg.text === 'string') chars += msg.text.length;
-        if (Array.isArray(msg.parts)) {
-          for (const p of msg.parts) {
-            if (p && typeof p.text === 'string') chars += p.text.length;
-            else if (typeof p === 'string') chars += p.length;
-          }
-        }
-        if (Array.isArray(msg.content)) {
-          for (const p of msg.content) {
-            if (p && typeof p.text === 'string') chars += p.text.length;
-            else if (typeof p === 'string') chars += p.length;
-          }
+        if (!msg || typeof msg !== 'object') continue;
+        for (const tok of [msg.tokens, msg.info?.tokens, msg.metadata?.tokens]) {
+          const size = _reportedTokenSize(tok);
+          if (size > maxReported) maxReported = size;
         }
       }
-      tokens = Math.ceil(chars / 4);
+      if (maxReported > 0) {
+        tokens = maxReported;
+      } else {
+        let chars = 0;
+        for (const msg of input) {
+          if (!msg) continue;
+          if (typeof msg === 'string') {
+            chars += Math.min(msg.length, _CONTEXT_PART_CHAR_CAP);
+            continue;
+          }
+          if (typeof msg.content === 'string') chars += _cappedLen(msg.content);
+          else if (typeof msg.text === 'string') chars += _cappedLen(msg.text);
+          if (Array.isArray(msg.parts)) {
+            for (const p of msg.parts) chars += _partChars(p);
+          }
+          if (Array.isArray(msg.content)) {
+            for (const p of msg.content) chars += _partChars(p);
+          }
+        }
+        tokens = Math.ceil(chars / 4);
+      }
     } else {
       return null;
     }
@@ -4008,6 +4078,54 @@ export const checkContextBudget = (input, { warnTokens = 180000, hardTokens = 24
       tokens,
       message: `[sdlc-lean] context budget warning (~${tokens} tokens >= ${warnTokens}): consider persisting .sdlc/experiments.jsonl + handoff before starting the next phase.`,
     };
+  } catch {
+    return null;
+  }
+};
+
+export const countRootReconCalls = (messages, { warnAt = 15 } = {}) => {
+  try {
+    if (!Array.isArray(messages) || !Number.isFinite(warnAt) || warnAt < 1) return null;
+    let startIdx = 0;
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      const m = messages[i];
+      if (m && (m.role === 'user' || m.info?.role === 'user')) {
+        startIdx = i;
+        break;
+      }
+    }
+    let count = 0;
+    for (let i = startIdx; i < messages.length; i += 1) {
+      const msg = messages[i];
+      if (!msg || typeof msg !== 'object') continue;
+      for (const arr of [msg.parts, msg.content]) {
+        if (!Array.isArray(arr)) continue;
+        for (const p of arr) {
+          if (!p || typeof p !== 'object') continue;
+          const isTool = p.type === 'tool'
+            || (Boolean(p.tool || p.name) && p.state && typeof p.state === 'object');
+          if (!isTool) continue;
+          const toolName = String(p.tool ?? p.name ?? '').trim();
+          const toolInput = (p.state && typeof p.state === 'object' && p.state.input && typeof p.state.input === 'object')
+            ? p.state.input
+            : (p.input && typeof p.input === 'object' ? p.input : {});
+          if ((toolName === 'subagent' || toolName === 'task')
+            && (toolInput.agent === 'explorer' || toolInput.subagent_type === 'explorer')) {
+            return null;
+          }
+          if (toolName === 'read' || toolName === 'grep' || toolName === 'glob') {
+            count += 1;
+          }
+        }
+      }
+    }
+    if (count >= warnAt) {
+      return {
+        count,
+        message: `[sdlc-lean] root recon high (${count} read/grep/glob calls without explorer): delegate file mapping and anchors to explorer using ~/.config/opencode/scripts/code-outline.mjs to protect BRAIN context.`,
+      };
+    }
+    return null;
   } catch {
     return null;
   }
@@ -4177,6 +4295,18 @@ async function setup(ctx) {
           const nudge = budgetInput !== null ? checkContextBudget(budgetInput) : null;
           if (nudge && typeof nudge.message === 'string') {
             event.system.push({ type: 'text', text: nudge.message });
+          }
+          if (Array.isArray(budgetInput)) {
+            let isChild = false;
+            if (sessionID && typeof ctx.session.get === 'function') {
+              isChild = await isChildSession((id) => ctx.session.get({ sessionID: id }), sessionID);
+            }
+            if (!isChild) {
+              const recon = countRootReconCalls(budgetInput);
+              if (recon && typeof recon.message === 'string') {
+                event.system.push({ type: 'text', text: recon.message });
+              }
+            }
           }
         } catch {
           // fail-open: ignore context-budget lookup errors

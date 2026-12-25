@@ -137,14 +137,15 @@ test('installs scripts/spec-check.mjs byte-identical and tracks it in the manife
   assert.ok(manifest.files.includes(path.join('scripts', 'spec-check.mjs')));
 });
 
-test('installs scripts/metric-gate.mjs and scripts/experiment-ledger.mjs byte-identical', () => {
+test('installs scripts/metric-gate.mjs, experiment-ledger.mjs, code-outline.mjs, and rotate-muscle.mjs byte-identical', () => {
   const target = mkTmp('sdlc-rd-scripts-');
   const summary = mod.installGlobal({ repo: mod.repoRoot, target });
   assert.equal(summary.metricGate, 1);
   assert.equal(summary.experimentLedger, 1);
   assert.equal(summary.codeOutline, 1);
+  assert.equal(summary.rotateMuscle, 1);
   const manifest = JSON.parse(fs.readFileSync(path.join(target, mod.MANIFEST), 'utf8'));
-  for (const name of ['metric-gate.mjs', 'experiment-ledger.mjs', 'code-outline.mjs']) {
+  for (const name of ['metric-gate.mjs', 'experiment-ledger.mjs', 'code-outline.mjs', 'rotate-muscle.mjs']) {
     const installed = fs.readFileSync(path.join(target, 'scripts', name));
     const repoCopy = fs.readFileSync(path.join(mod.repoRoot, 'scripts', name));
     assert.ok(installed.equals(repoCopy), `${name} must be byte-identical`);
@@ -323,4 +324,38 @@ test('global-installed plugin loads sibling scripts/experiment-ledger.mjs and in
   });
   const parts = installedPlugin.compactionContext(project);
   assert.ok(parts.some((p) => p.includes('Global compaction sentinel')), 'global compactionContext must inject experiment ledger');
+});
+
+test('global-installed rotate-muscle.mjs resolves sibling plugin and rotates installed agents', async (t) => {
+  const xdg = mkTmp('sdlc-rot-global-');
+  const target = path.join(xdg, 'opencode');
+  const project = mkTmp('sdlc-rot-gproj-');
+  t.after(() => {
+    fs.rmSync(xdg, { recursive: true, force: true });
+    fs.rmSync(project, { recursive: true, force: true });
+  });
+  mod.installGlobal({ repo: mod.repoRoot, target });
+  fs.writeFileSync(
+    path.join(target, 'muscle-pool.json'),
+    JSON.stringify({
+      schema: 'sdlc-lean/muscle-pool@1',
+      updated_at: new Date().toISOString(),
+      active_index: 0,
+      slots: [
+        { id: 'opencode-go/subq-savant-1.4-free', variant: 'max', variants: 'low|medium|high|xhigh|max', probe_ok: true },
+        { id: 'opencode-go/iceman-contributor-free', variant: '', variants: '', probe_ok: true },
+      ],
+    }),
+    { mode: 0o600 },
+  );
+  const res = spawnSync(
+    process.execPath,
+    [path.join(target, 'scripts', 'rotate-muscle.mjs'), '--root', project, '--json'],
+    { encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: xdg } },
+  );
+  assert.equal(res.status, 0, res.stderr);
+  const parsed = JSON.parse(res.stdout);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.nextPin, 'opencode-go/subq-savant-1.4-free#max');
+  assert.match(fs.readFileSync(path.join(target, 'agents', 'implementer.md'), 'utf8'), /model: opencode-go\/subq-savant-1\.4-free#max/);
 });

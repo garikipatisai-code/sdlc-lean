@@ -6,11 +6,16 @@
  * gate (`cost 0/0`, `tool_call`, caps proven), atomically rewrites the 9 runtime
  * and agent files, and runs `npm run verify` (and optionally `npm run install:global`).
  */
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import {
+  MUSCLE_AGENT_FILES,
+  rotateRuntimeMuscle,
+  syncInstalledMuscleAgents,
+  writeRuntimePoolAtomic,
+} from './rotate-muscle.mjs';
 import {
   ACCOUNTS,
   FREE_MUSCLE_RE,
@@ -24,6 +29,8 @@ import {
   resolveEffectivePool,
   resolveRuntimePoolPath,
 } from '../.opencode/plugins/sdlc-lean.js';
+
+export { MUSCLE_AGENT_FILES, syncInstalledMuscleAgents };
 
 const DEFAULT_ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -380,63 +387,6 @@ const loadProbeCache = (cachePath) => {
   return raw.catalog;
 };
 
-const writeRuntimePoolAtomic = (poolPath, payloadObj) => {
-  if (!poolPath || !path.isAbsolute(poolPath)) {
-    throw new Error('Invalid runtime pool path (check XDG_CONFIG_HOME is absolute)');
-  }
-  const payload = Buffer.from(JSON.stringify(payloadObj, null, 2) + '\n', 'utf8');
-  if (payload.length > RUNTIME_POOL_MAX_BYTES) {
-    throw new Error(`Runtime pool exceeds ${RUNTIME_POOL_MAX_BYTES} bytes`);
-  }
-  const dir = path.dirname(poolPath);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  }
-  const dirSt = fs.lstatSync(dir);
-  if (dirSt.isSymbolicLink() || !dirSt.isDirectory()) {
-    throw new Error(`Refusing symlinked or non-directory runtime pool dir: ${dir}`);
-  }
-  try {
-    const existing = fs.lstatSync(poolPath);
-    if (existing.isSymbolicLink() || !existing.isFile()) {
-      throw new Error(`Refusing symlinked or non-regular runtime pool target: ${poolPath}`);
-    }
-  } catch (err) {
-    if (!err || err.code !== 'ENOENT') throw err;
-  }
-  const O_NOFOLLOW = fs.constants.O_NOFOLLOW ?? 0;
-  const tmpPath = path.join(dir, `.muscle-pool.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`);
-  let fd;
-  let wroteTmp = false;
-  try {
-    fd = fs.openSync(tmpPath, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | O_NOFOLLOW, 0o600);
-    wroteTmp = true;
-    let off = 0;
-    while (off < payload.length) {
-      off += fs.writeSync(fd, payload, off, payload.length - off);
-    }
-    fs.closeSync(fd);
-    fd = undefined;
-    try {
-      const dst = fs.lstatSync(poolPath);
-      if (dst.isSymbolicLink() || !dst.isFile()) {
-        throw new Error(`Refusing symlinked runtime pool destination: ${poolPath}`);
-      }
-    } catch (err) {
-      if (!err || err.code !== 'ENOENT') throw err;
-    }
-    fs.renameSync(tmpPath, poolPath);
-    wroteTmp = false;
-  } finally {
-    if (fd !== undefined) {
-      try { fs.closeSync(fd); } catch { /* already closed */ }
-    }
-    if (wroteTmp) {
-      try { fs.unlinkSync(tmpPath); } catch { /* best effort */ }
-    }
-  }
-};
-
 /**
  * Switch the canonical MUSCLE pin across runtime modules and agent files,
  * OR write an out-of-git runtime pool override when `options.runtime` is true.
@@ -503,6 +453,7 @@ export const switchMuscle = async (options = {}) => {
     const record = {
       schema: RUNTIME_POOL_SCHEMA,
       updated_at: new Date().toISOString(),
+      active_index: 0,
       slots: parsedSlots.map((s) => ({
         id: s.bareId,
         variant: s.variant,
@@ -511,8 +462,12 @@ export const switchMuscle = async (options = {}) => {
         ...(options.skipProbe ? { probe_skipped: true } : {}),
       })),
     };
+    let syncedAgents = { updated: [], skipped: true };
     if (!options.dryRun) {
-      writeRuntimePoolAtomic(runtimePath, record);
+      writeRuntimePoolAtomic(runtimePath, record, RUNTIME_POOL_MAX_BYTES);
+      if (options.syncAgents !== false) {
+        syncedAgents = syncInstalledMuscleAgents(path.dirname(runtimePath), parsedSlots[0].pin);
+      }
     }
     return {
       runtime: true,
@@ -520,6 +475,7 @@ export const switchMuscle = async (options = {}) => {
       runtimePath,
       pins: parsedSlots.map((s) => s.pin),
       slots: record.slots,
+      syncedAgents,
       files: [],
     };
   }
@@ -593,6 +549,8 @@ const parseCliArgs = (argv) => {
     verify: true,
     install: false,
     runtime: false,
+    syncAgents: true,
+    rotate: false,
     pool: '',
     printEffective: false,
     root: DEFAULT_ROOT,
@@ -615,6 +573,10 @@ const parseCliArgs = (argv) => {
       opts.pool = poolArg;
     } else if (arg === '--runtime') {
       opts.runtime = true;
+    } else if (arg === '--no-sync-agents') {
+      opts.syncAgents = false;
+    } else if (arg === '--rotate' || arg === '--next') {
+      opts.rotate = true;
     } else if (arg === '--print-effective') {
       opts.printEffective = true;
     } else if (arg === '--live-probe') {
@@ -645,11 +607,14 @@ const printHelp = () => {
     [
       'Usage: node scripts/switch-muscle.mjs <account>/<id>[#variant] [options]',
       '       node scripts/switch-muscle.mjs --runtime --pool <s1>[,<s2>[,<s3>]] [options]',
+      '       node scripts/switch-muscle.mjs --rotate [--root <dir>] [--dry-run]',
       '       node scripts/switch-muscle.mjs --print-effective',
       '',
       'Options:',
       '  --variants <v1|v2>   Pipe-separated variants including <variant>',
       '  --runtime            Write out-of-git ~/.config/opencode/muscle-pool.json (0o600)',
+      '  --no-sync-agents     Skip syncing ~/.config/opencode/agents/*.md during --runtime',
+      '  --rotate, --next     Rotate active runtime slot to next healthy pool entry',
       '  --pool <s1,s2,s3>    1-3 comma-separated free MUSCLE specs (requires --runtime)',
       '  --probe-cache <path> Local JSON { fetched_at, catalog } (<=24h old)',
       '  --print-effective    Print active effective MUSCLE pool and exit',
@@ -677,6 +642,21 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.met
       const pins = resolveEffectivePool(POOL, process.env);
       console.log(JSON.stringify({ source: rt ? 'runtime' : 'static', path: runtimePath || null, pins }));
       process.exit(0);
+    }
+    if (cli.rotate) {
+      const res = await rotateRuntimeMuscle({ root: cli.root, dryRun: cli.dryRun });
+      if (res.ok) {
+        console.log(`${res.dryRun ? 'dry-run: ' : ''}rotated: ${res.currentPin} -> ${res.nextPin}`);
+        process.exit(0);
+      }
+      if (res.reason === 'no-runtime-pool') {
+        console.error(
+          'no runtime muscle-pool.json found; bootstrap with: npm run switch:muscle -- --runtime --pool <s1>,<s2>[,<s3>] --probe-file <probe.json>',
+        );
+        process.exit(2);
+      }
+      console.error('all free MUSCLE slots cooling — escalate (never auto-paid)');
+      process.exit(1);
     }
     if (!cli.spec && !cli.pool) {
       printHelp();

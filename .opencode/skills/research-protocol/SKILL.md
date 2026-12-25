@@ -111,7 +111,7 @@ skill). One durable ledger per task/authorization:
 
 ## Falsification & metric gates
 
-Follow [falsification-checklist.md](../../../docs/research/falsification-checklist.md) for 4-layer executable falsification (zero LLM trust required): freeze multi-pillar baselines via `scripts/metric-gate.mjs`, run property/symbolic/red-team probes via the read-only `verifier` subagent, and record every outcome (`kept`/`reverted`/`dead_end`/`inconclusive`) in `.sdlc/experiments.jsonl` via `scripts/experiment-ledger.mjs`.
+Follow [falsification-checklist.md](../../../docs/research/falsification-checklist.md) for 4-layer executable falsification (zero LLM trust required): freeze multi-pillar baselines via `~/.config/opencode/scripts/metric-gate.mjs`, run property/symbolic/red-team probes via the read-only `verifier` subagent, and record every outcome (`kept`/`reverted`/`dead_end`/`inconclusive`) in `.sdlc/experiments.jsonl` via `~/.config/opencode/scripts/experiment-ledger.mjs`.
 
 ## Clustering + discovery
 

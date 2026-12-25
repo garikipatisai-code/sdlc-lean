@@ -163,3 +163,118 @@ test('switch-muscle CLI: --runtime --pool writes 0o600 override, rejects --pool 
   assert.equal(effRes.status, 0, effRes.stderr);
   assert.equal(JSON.parse(effRes.stdout).source, 'runtime');
 });
+
+test('switchMuscle --runtime syncs installed agents/*.md (and --no-sync-agents skips); sync rejects symlinks', async (t) => {
+  const switcher = await import(pathToFileURL(switchPath).href);
+  const xdg = mkTmp(t, 'sdlc-rtsync-');
+  const agentsDir = path.join(xdg, 'opencode', 'agents');
+  fs.mkdirSync(agentsDir, { recursive: true });
+  for (const name of switcher.MUSCLE_AGENT_FILES) {
+    fs.writeFileSync(path.join(agentsDir, name), `---\ndescription: t\nmodel: opencode-go/beam-contributor#max\n---\nbody\n`);
+  }
+  const catalog = [
+    { id: 'opencode-go/subq-savant-1.4-free', cost: { input: 0, output: 0 }, capabilities: { tools: true, tool_call: true, text: true } },
+    { id: 'opencode-go/iceman-contributor-free', cost: { input: 0, output: 0 }, capabilities: { tools: true, tool_call: true, text: true } },
+  ];
+
+  // syncAgents: false leaves agents untouched
+  await switcher.switchMuscle({
+    runtime: true,
+    pool: 'opencode-go/subq-savant-1.4-free#max,opencode-go/iceman-contributor-free',
+    probeData: catalog,
+    syncAgents: false,
+    env: { XDG_CONFIG_HOME: xdg },
+  });
+  assert.match(fs.readFileSync(path.join(agentsDir, 'implementer.md'), 'utf8'), /model: opencode-go\/beam-contributor#max/);
+
+  // default syncs all 5 installed agent files and sets active_index: 0
+  const res = await switcher.switchMuscle({
+    runtime: true,
+    pool: 'opencode-go/subq-savant-1.4-free#max,opencode-go/iceman-contributor-free',
+    probeData: catalog,
+    env: { XDG_CONFIG_HOME: xdg },
+  });
+  assert.equal(res.syncedAgents.updated.length, 5);
+  for (const name of switcher.MUSCLE_AGENT_FILES) {
+    assert.match(fs.readFileSync(path.join(agentsDir, name), 'utf8'), /model: opencode-go\/subq-savant-1\.4-free#max/);
+  }
+  const rawPool = JSON.parse(fs.readFileSync(path.join(xdg, 'opencode', 'muscle-pool.json'), 'utf8'));
+  assert.equal(rawPool.active_index, 0);
+
+  // Symlinked target file rejected
+  const ext = path.join(mkTmp(t, 'sdlc-symext-'), 'victim.md');
+  fs.writeFileSync(ext, '---\nmodel: opencode-go/beam-contributor#max\n---\n');
+  fs.unlinkSync(path.join(agentsDir, 'debugger.md'));
+  fs.symlinkSync(ext, path.join(agentsDir, 'debugger.md'));
+  assert.throws(
+    () => switcher.syncInstalledMuscleAgents(path.join(xdg, 'opencode'), 'opencode-go/iceman-contributor-free'),
+    /symlink/i,
+  );
+  assert.match(fs.readFileSync(ext, 'utf8'), /beam-contributor#max/);
+});
+
+test('rotateRuntimeMuscle rotates slot1 -> slot2 -> slot3 -> exit 1 (all cooling) and handles missing pool (exit 2)', async (t) => {
+  const rotatePath = path.join(repoRoot, 'scripts/rotate-muscle.mjs');
+  const rotator = await import(pathToFileURL(rotatePath).href);
+  const xdg = mkTmp(t, 'sdlc-rot-xdg-');
+  const repo = mkTmp(t, 'sdlc-rot-repo-');
+  const stateDir = path.join(repo, '.sdlc');
+  const cfgDir = path.join(xdg, 'opencode');
+  const agentsDir = path.join(cfgDir, 'agents');
+  fs.mkdirSync(agentsDir, { recursive: true });
+  for (const name of rotator.MUSCLE_AGENT_FILES) {
+    fs.writeFileSync(path.join(agentsDir, name), `---\nmodel: opencode-go/subq-savant-1.4-free#max\n---\n`);
+  }
+
+  // Missing pool -> exit 2
+  const noPool = spawnSync(process.execPath, [rotatePath, '--root', repo], {
+    encoding: 'utf8',
+    env: { ...process.env, XDG_CONFIG_HOME: xdg },
+  });
+  assert.equal(noPool.status, 2);
+  assert.match(noPool.stderr, /switch:muscle -- --runtime/);
+
+  writePool(xdg, VALID_POOL);
+  const [s1, s2, s3] = VALID_POOL.slots.map((s) => (s.variant ? `${s.id}#${s.variant}` : s.id));
+  const future = new Date(Date.now() + 300_000).toISOString();
+
+  // Dry-run does not mutate files
+  const dry = await rotator.rotateRuntimeMuscle({ root: repo, env: { XDG_CONFIG_HOME: xdg }, dryRun: true });
+  assert.equal(dry.ok, true);
+  assert.equal(dry.currentPin, s1);
+  assert.equal(dry.nextPin, s2);
+  assert.match(fs.readFileSync(path.join(agentsDir, 'implementer.md'), 'utf8'), /subq-savant-1\.4-free#max/);
+
+  // Cool slot1 -> rotate to slot2
+  plugin.appendCooldown(stateDir, { model: VALID_POOL.slots[0].id, account: 'opencode-go', cooldown_until: future, circuit: 'OPEN' });
+  const r1 = spawnSync(process.execPath, [rotatePath, '--root', repo], {
+    encoding: 'utf8',
+    env: { ...process.env, XDG_CONFIG_HOME: xdg },
+  });
+  assert.equal(r1.status, 0, r1.stderr);
+  assert.match(r1.stdout, /rotated:.*iceman-contributor-free/);
+  assert.match(fs.readFileSync(path.join(agentsDir, 'implementer.md'), 'utf8'), /model: opencode-go\/iceman-contributor-free/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(cfgDir, 'muscle-pool.json'), 'utf8')).active_index, 1);
+  assert.equal(fs.statSync(path.join(cfgDir, 'muscle-pool.json')).mode & 0o777, 0o600);
+
+  // Cool slot2 -> rotate to slot3 via switch-muscle.mjs --rotate
+  plugin.appendCooldown(stateDir, { model: VALID_POOL.slots[1].id, account: 'opencode-go', cooldown_until: future, circuit: 'OPEN' });
+  const r2 = spawnSync(process.execPath, [switchPath, '--rotate', '--root', repo], {
+    encoding: 'utf8',
+    env: { ...process.env, XDG_CONFIG_HOME: xdg },
+  });
+  assert.equal(r2.status, 0, r2.stderr);
+  assert.match(fs.readFileSync(path.join(agentsDir, 'explorer.md'), 'utf8'), /ernie-5\.5-flash-preview:free#high/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(cfgDir, 'muscle-pool.json'), 'utf8')).active_index, 2);
+
+  // Cool slot3 -> all cooling -> exit 1, files untouched
+  plugin.appendCooldown(stateDir, { model: VALID_POOL.slots[2].id, account: 'console-openrouter2', cooldown_until: future, circuit: 'OPEN' });
+  const r3 = spawnSync(process.execPath, [rotatePath, '--root', repo], {
+    encoding: 'utf8',
+    env: { ...process.env, XDG_CONFIG_HOME: xdg },
+  });
+  assert.equal(r3.status, 1);
+  assert.match(r3.stderr, /all free MUSCLE slots cooling/);
+  assert.match(fs.readFileSync(path.join(agentsDir, 'implementer.md'), 'utf8'), /ernie-5\.5-flash-preview:free#high/);
+  assert.equal(s3, 'console-openrouter2/baidu/ernie-5.5-flash-preview:free#high');
+});

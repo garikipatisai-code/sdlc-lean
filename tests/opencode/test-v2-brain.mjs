@@ -456,31 +456,99 @@ test('docs: README and USAGE name scripts/host-evidence.mjs', () => {
   }
 });
 
-// --- context budget nudge (Phase A2) ---------------------------------------
-test('checkContextBudget: null below 180k, warn at 180k-239k, handoff >= 240k, fail-open on hostile input', () => {
+// --- context budget nudge (Phase A2 + D1) ----------------------------------
+test('checkContextBudget: null below 140k, warn at 140k-199k, handoff >= 200k, tier 2 tokens, tier 3 part.state, fail-open', () => {
   assert.equal(plugin.checkContextBudget(0), null);
-  assert.equal(plugin.checkContextBudget(179999), null);
-  const warn = plugin.checkContextBudget(180000);
-  assert.ok(warn && warn.level === 'warn' && warn.tokens === 180000);
+  assert.equal(plugin.checkContextBudget(139999), null);
+  const warn = plugin.checkContextBudget(140000);
+  assert.ok(warn && warn.level === 'warn' && warn.tokens === 140000);
   assert.match(warn.message, /\.sdlc\/experiments\.jsonl/);
-  const warnHi = plugin.checkContextBudget(239999);
+  const warnHi = plugin.checkContextBudget(199999);
   assert.ok(warnHi && warnHi.level === 'warn');
-  const handoff = plugin.checkContextBudget(240000);
-  assert.ok(handoff && handoff.level === 'handoff' && handoff.tokens === 240000);
+  const handoff = plugin.checkContextBudget(200000);
+  assert.ok(handoff && handoff.level === 'handoff' && handoff.tokens === 200000);
   assert.match(handoff.message, /handoff/i);
 
-  // Message array estimate (~4 chars/token).
+  // Tier 2: exact V2 assistant token telemetry (input + cache.read + output)
+  const fromTokens = plugin.checkContextBudget([
+    { role: 'user', parts: [{ type: 'text', text: 'short' }] },
+    { role: 'assistant', tokens: { input: 50000, cache: { read: 90000 }, output: 5000 } },
+  ]);
+  assert.ok(fromTokens && fromTokens.level === 'warn' && fromTokens.tokens === 145000);
+
+  const fromInfoTokens = plugin.checkContextBudget([
+    { info: { role: 'assistant', tokens: { input: 100000, cache: { read: 105000 }, output: 1000 } } },
+  ]);
+  assert.ok(fromInfoTokens && fromInfoTokens.level === 'handoff' && fromInfoTokens.tokens === 206000);
+
+  const fromMetaTokens = plugin.checkContextBudget([
+    { metadata: { tokens: { input: 141000 } } },
+  ]);
+  assert.ok(fromMetaTokens && fromMetaTokens.level === 'warn' && fromMetaTokens.tokens === 141000);
+
+  // Tier 3: char/4 fallback including part.state.content/output/input & reasoning (200k char cap per field)
   assert.equal(plugin.checkContextBudget([{ parts: [{ type: 'text', text: 'a'.repeat(100) }] }]), null);
-  const fromMsgs = plugin.checkContextBudget([{ parts: [{ type: 'text', text: 'a'.repeat(180000 * 4) }] }]);
-  assert.ok(fromMsgs && fromMsgs.level === 'warn');
+  const fromMsgs = plugin.checkContextBudget([{ parts: [{ type: 'text', text: 'a'.repeat(140000 * 4) }] }]);
+  assert.equal(fromMsgs, null, 'single huge text field caps at 200k chars -> 50k tokens');
+  const fromState = plugin.checkContextBudget([
+    { parts: [{ type: 'tool', state: { content: 'a'.repeat(200000) } }] },
+    { parts: [{ type: 'tool', state: { output: 'b'.repeat(200000) } }] },
+    { parts: [{ type: 'reasoning', reasoning: 'c'.repeat(200000) }] },
+  ]);
+  assert.ok(fromState && fromState.level === 'warn' && fromState.tokens === 150000);
+
+  // Explicit threshold override still works
+  assert.equal(plugin.checkContextBudget(150000, { warnTokens: 180000, hardTokens: 240000 }), null);
 
   // Hostile inputs fail open to null.
-  for (const bad of [null, undefined, NaN, -5, '180000', {}, Infinity]) {
+  for (const bad of [null, undefined, NaN, -5, '140000', {}, Infinity]) {
     assert.equal(plugin.checkContextBudget(bad), null);
   }
 });
 
-test('context hook: stays clean below threshold, nudges at warn/handoff, fails open on hostile input', async (t) => {
+test('countRootReconCalls: nudges >=15 read/grep/glob without explorer, resets on user, suppresses on explorer', () => {
+  const reconParts = (n) => Array.from({ length: n }, (_, i) => ({
+    type: 'tool',
+    name: ['read', 'grep', 'glob'][i % 3],
+    state: { input: { path: `src/f${i}.js` } },
+  }));
+
+  assert.equal(plugin.countRootReconCalls([{ role: 'user', parts: [] }, { role: 'assistant', parts: reconParts(14) }]), null);
+  const warn = plugin.countRootReconCalls([{ role: 'user', parts: [] }, { role: 'assistant', parts: reconParts(15) }]);
+  assert.ok(warn && warn.count === 15);
+  assert.match(warn.message, /explorer/);
+  assert.match(warn.message, /~\/\.config\/opencode\/scripts\/code-outline\.mjs/);
+
+  // Suppresses when explorer was dispatched in window
+  const withExplorer = [
+    { role: 'user', parts: [] },
+    { role: 'assistant', parts: [...reconParts(16), { type: 'tool', name: 'subagent', state: { input: { agent: 'explorer' } } }] },
+  ];
+  assert.equal(plugin.countRootReconCalls(withExplorer), null);
+
+  const withTaskExplorer = [
+    { role: 'user', parts: [] },
+    { role: 'assistant', parts: [...reconParts(16), { type: 'tool', tool: 'task', state: { input: { subagent_type: 'explorer' } } }] },
+  ];
+  assert.equal(plugin.countRootReconCalls(withTaskExplorer), null);
+
+  // Resets window at last user message
+  const resetAfterUser = [
+    { role: 'user', parts: [] },
+    { role: 'assistant', parts: reconParts(18) },
+    { role: 'user', parts: [{ type: 'text', text: 'next turn' }] },
+    { role: 'assistant', parts: reconParts(3) },
+  ];
+  assert.equal(plugin.countRootReconCalls(resetAfterUser), null);
+
+  // Fail-open on hostile inputs
+  for (const bad of [null, undefined, 'x', {}, []]) {
+    assert.equal(plugin.countRootReconCalls(bad), null);
+  }
+  assert.equal(plugin.countRootReconCalls([{ role: 'assistant', parts: reconParts(20) }], { warnAt: 0 }), null);
+});
+
+test('context hook: stays clean below threshold, nudges at warn/handoff, recon nudge root-only, fails open', async (t) => {
   const root = tempRoot(t);
   const ctx = await setup({ root });
   const contextHook = requireHook(ctx, 'context');
@@ -489,12 +557,12 @@ test('context hook: stays clean below threshold, nudges at warn/handoff, fails o
   await contextHook(small);
   assert.deepEqual(small.system, []);
 
-  const warn = { sessionID: 'sess-budget-warn', tokens: 190000, system: [] };
+  const warn = { sessionID: 'sess-budget-warn', tokens: 150000, system: [] };
   await contextHook(warn);
   assert.equal(warn.system.length, 1);
   assert.match(warn.system[0].text, /warning/i);
 
-  const handoff = { sessionID: 'sess-budget-handoff', tokens: 250000, system: [] };
+  const handoff = { sessionID: 'sess-budget-handoff', tokens: 210000, system: [] };
   await contextHook(handoff);
   assert.equal(handoff.system.length, 1);
   assert.match(handoff.system[0].text, /handoff/i);
@@ -502,4 +570,22 @@ test('context hook: stays clean below threshold, nudges at warn/handoff, fails o
   const hostile = { sessionID: 'sess-budget-hostile', tokens: Number.NaN, system: [] };
   await contextHook(hostile);
   assert.deepEqual(hostile.system, []);
+
+  // Recon nudge fires on root session, skipped on child session
+  const reconMsgs = [
+    { role: 'user', parts: [] },
+    { role: 'assistant', parts: Array.from({ length: 15 }, () => ({ type: 'tool', tool: 'read', state: { input: {} } })) },
+  ];
+  const rootEvt = { sessionID: 'sess-recon-root', messages: reconMsgs, system: [] };
+  await contextHook(rootEvt);
+  assert.equal(rootEvt.system.length, 1);
+  assert.match(rootEvt.system[0].text, /root recon high/i);
+
+  const childCtx = await setup({
+    root,
+    getSession: { data: { id: 'sess-recon-child', parentID: 'sess-recon-root' } },
+  });
+  const childEvt = { sessionID: 'sess-recon-child', messages: reconMsgs, system: [] };
+  await requireHook(childCtx, 'context')(childEvt);
+  assert.deepEqual(childEvt.system, []);
 });

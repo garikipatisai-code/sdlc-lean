@@ -8,6 +8,7 @@ Documents:
 - **Phase A — Core R&D Harness:** [0007-phase-a-core-rd-harness.md](0007-phase-a-core-rd-harness.md)
 - **Phase B — MUSCLE Reliability & AST Navigation:** [0008-phase-b-muscle-reliability-and-ast.md](0008-phase-b-muscle-reliability-and-ast.md)
 - **Phase C — Frontier Depth & Prompt Compression:** [0009-phase-c-frontier-depth-and-debloat.md](0009-phase-c-frontier-depth-and-debloat.md)
+- **Phase D — Holistic Runtime Enforcement & Ergonomics:** [0010-holistic-runtime-enforcement-and-ergonomics.md](0010-holistic-runtime-enforcement-and-ergonomics.md)
 
 ## Problem Statement
 

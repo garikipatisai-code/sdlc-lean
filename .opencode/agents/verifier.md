@@ -42,11 +42,13 @@ never run mutating git or filesystem commands (`git add`, `git commit`, `git pus
 `rm`, `sed -i`, inline script file writes).
 
 Run the exact commands in your brief — polyglot test suites (`pytest`, `cargo test`,
-`go test`, `npm test`), `node scripts/metric-gate.mjs check ...`, benchmarks, or
+`go test`, `npm test`), `node ~/.config/opencode/scripts/metric-gate.mjs check ...`,
+`node ~/.config/opencode/scripts/experiment-ledger.mjs log ...`, benchmarks, or
 falsification probes (`hypothesis`, red-team harnesses) — and report verbatim:
 - exact command run
 - exit code
 - key metric/assertion output (JSON or table)
 - pass/fail verdict and any unexpected stderr
 
+Prefer `read`/`grep` tools over `sed -n` via shell.
 If a fix or commit is needed, stop and hand back to `implementer`.

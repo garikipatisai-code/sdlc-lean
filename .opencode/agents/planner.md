@@ -15,6 +15,9 @@ permissions:
   - action: subagent
     resource: "*"
     effect: deny
+  - action: execute
+    resource: "*"
+    effect: deny
   - action: "*_*"
     resource: "*"
     effect: deny

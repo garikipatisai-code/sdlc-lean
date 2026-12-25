@@ -69,7 +69,7 @@ const FILES = [
   {
     name: 'planner.md',
     rel: '.opencode/agents/planner.md',
-    cap: 25, // +3 lines for V2 subagent "*" deny
+    cap: 28, // +3 lines for V2 execute "*" deny
     required: [/task shape/i, /external/i, /test integrity/i],
   },
 ];

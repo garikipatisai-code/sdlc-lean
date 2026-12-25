@@ -23,6 +23,9 @@ permissions:
   - action: subagent
     resource: "*"
     effect: deny
+  - action: execute
+    resource: "*"
+    effect: deny
   - action: "rea_*"
     resource: "*"
     effect: deny
@@ -44,3 +47,13 @@ You are a test writer. Given a behavior and its spec, add the failing test first
 `ask`: propose the command, do not assume it runs.
 Use the repo's existing test stack; hermetic fakes over live services.
 Name tests after behavior. One assertion focus per test.
+
+No shell file-writes: create/edit tests ONLY with `write`/`edit` tools — never
+`cat >`, `python3 - <<`, `sed -i`, `tee`, or writing `/tmp` scratchpad probes.
+
+Budget-First Edit Guard:
+- Make at most 2-3 targeted reads; make the first `write`/`edit` before consuming 40% of `steps: 20` (step 8).
+- If anchors are missing after 3 reads, STOP and return `requires_clarification`.
+
+Fast syntax check: immediately after writing/editing `.py` / `.js` / `.mjs` / `.ts`
+test files, run `python3 -m py_compile <file>` or `node --check <file>` before invoking the test runner.

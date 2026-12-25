@@ -85,7 +85,7 @@ const WORKERS = [
   'security-reviewer',
 ];
 
-test('explorer.md: V2 read-only reconnaissance (edit deny, shell ask, task/subagent deny, nested command-surface denies)', () => {
+test('explorer.md: V2 read-only reconnaissance (edit deny, shell ask, task/subagent/execute deny, nested command-surface denies)', () => {
   const { yaml } = frontmatter('.opencode/agents/explorer.md');
   assert.equal(top(yaml, 'permission'), null, 'explorer.md: V1 singular "permission:" must not be used');
   const permissions = section(yaml, 'permissions');
@@ -96,12 +96,13 @@ test('explorer.md: V2 read-only reconnaissance (edit deny, shell ask, task/subag
       { action: 'shell', resource: '*', effect: 'ask' },
       { action: 'task', resource: '*', effect: 'deny' },
       { action: 'subagent', resource: '*', effect: 'deny' },
+      { action: 'execute', resource: '*', effect: 'deny' },
       { action: 'rea_*', resource: '*', effect: 'deny' },
       { action: 'bash_*', resource: '*', effect: 'deny' },
       { action: 'tui_*', resource: '*', effect: 'deny' },
       { action: 'playwright_*', resource: '*', effect: 'deny' },
     ],
-    'explorer.md: permissions must be edit "*" deny, shell "*" ask, task/subagent "*" deny, then rea_*/bash_*/tui_*/playwright_* denies',
+    'explorer.md: permissions must be edit "*" deny, shell "*" ask, task/subagent/execute "*" deny, then rea_*/bash_*/tui_*/playwright_* denies',
   );
 });
 
@@ -127,7 +128,7 @@ test('verifier.md: V2 read-only runner (edit/task/subagent/execute deny, shell a
   );
 });
 
-test('leaves (V2): task "*" and subagent "*" deny — no delegation from workers', () => {
+test('leaves (V2): task "*", subagent "*", and execute "*" deny — no delegation or execute from workers', () => {
   for (const leaf of WORKERS) {
     const { yaml } = frontmatter(`.opencode/agents/${leaf}.md`);
     assert.equal(top(yaml, 'permission'), null, `${leaf}.md: V1 singular "permission:" must not be used`);
@@ -139,6 +140,9 @@ test('leaves (V2): task "*" and subagent "*" deny — no delegation from workers
     const subagentRule = parsed.find((r) => r.action === 'subagent' && r.resource === '*');
     assert.ok(subagentRule, `${leaf}.md: permissions must include a subagent "*" rule`);
     assert.equal(subagentRule.effect, 'deny', `${leaf}.md: permissions subagent "*" must be deny`);
+    const executeRule = parsed.find((r) => r.action === 'execute' && r.resource === '*');
+    assert.ok(executeRule, `${leaf}.md: permissions must include an execute "*" rule`);
+    assert.equal(executeRule.effect, 'deny', `${leaf}.md: permissions execute "*" must be deny`);
   }
 });
 
@@ -363,12 +367,13 @@ test('test-writer.md: V2 test-only edit scope', () => {
       { action: 'shell', resource: '*', effect: 'ask' },
       { action: 'task', resource: '*', effect: 'deny' },
       { action: 'subagent', resource: '*', effect: 'deny' },
+      { action: 'execute', resource: '*', effect: 'deny' },
       { action: 'rea_*', resource: '*', effect: 'deny' },
       { action: 'bash_*', resource: '*', effect: 'deny' },
       { action: 'tui_*', resource: '*', effect: 'deny' },
       { action: 'playwright_*', resource: '*', effect: 'deny' },
     ],
-    'test-writer.md: permissions must be edit "*" deny, then edit "tests/**" allow, then shell "*" ask, then task/subagent "*" deny, then rea_*/bash_*/tui_*/playwright_* denies',
+    'test-writer.md: permissions must be edit "*" deny, then edit "tests/**" allow, then shell "*" ask, then task/subagent/execute "*" deny, then rea_*/bash_*/tui_*/playwright_* denies',
   );
   assert.match(
     text,
@@ -541,4 +546,31 @@ test('audit hardening: V1_MAPPING never recommends general; worker headers avoid
   assert.match(orch, /Resume cap:\s*max 2/i, 'orchestrator.md must cap child session resumes at 2');
   assert.match(orch, /Convergence cap \(max 3 critic-fix rounds/i, 'orchestrator.md must cap critic-fix rounds at 3');
   assert.match(orch, /Round 2\+:/i, 'orchestrator.md must scope round 2+ reviews');
+});
+
+test('Phase D: orchestrator keeps execute open with guardrails; portable global script paths; test-writer edit/budget guards', () => {
+  const { text: orchText, yaml: orchYaml } = frontmatter('.opencode/agents/orchestrator.md');
+  const orchRules = rules(section(orchYaml, 'permissions'));
+  assert.equal(
+    orchRules.some((r) => r.action === 'execute' && r.resource === '*' && r.effect === 'deny'),
+    false,
+    'orchestrator.md must NOT deny execute (needed for domain MCP servers)',
+  );
+  assert.match(orchText, /Core seam:.*do not call `skill`/i, 'orchestrator.md must warn not to call skill for using-sdlc-lean');
+  assert.match(orchText, /Root recon budget:/i, 'orchestrator.md must state root recon budget');
+  assert.match(orchText, /Never use `execute` to search for or invoke shell\/edit\/file tools/i, 'orchestrator.md must forbid execute probing for shell/file tools');
+
+  const bareScriptRe = /node scripts\/(?:code-outline|metric-gate|experiment-ledger|rotate-muscle)\.mjs/;
+  for (const agent of ['orchestrator', ...WORKERS]) {
+    const content = read(`.opencode/agents/${agent}.md`);
+    assert.doesNotMatch(content, bareScriptRe, `${agent}.md must use ~/.config/opencode/scripts/... instead of bare node scripts/...`);
+  }
+  assert.doesNotMatch(read('docs/research/falsification-checklist.md'), bareScriptRe, 'falsification-checklist.md must use portable global script paths');
+  assert.doesNotMatch(read('.opencode/skills/research-protocol/SKILL.md'), bareScriptRe, 'research-protocol/SKILL.md must use portable global script paths');
+
+  const tw = read('.opencode/agents/test-writer.md');
+  assert.match(tw, /No shell file-writes/i, 'test-writer.md must forbid shell file-writes');
+  assert.match(tw, /40%/, 'test-writer.md must include 40% edit guard');
+  assert.match(tw, /py_compile/, 'test-writer.md must include py_compile fast syntax check');
+  assert.match(tw, /node --check/, 'test-writer.md must include node --check fast syntax check');
 });

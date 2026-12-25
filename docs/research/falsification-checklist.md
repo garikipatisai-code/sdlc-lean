@@ -1,17 +1,17 @@
 # Executable Falsification Checklist
 
-Use this checklist for empirical or algorithmic R&D changes where static review is insufficient. Every layer runs locally for \$0 with zero LLM trust required.
+Use this checklist for empirical or algorithmic R&D changes where static review is insufficient. Every layer runs locally for \$0 with zero LLM trust required. (Inside the `sdlc-lean` repo, `./scripts/...` is the same source file as `~/.config/opencode/scripts/...`.)
 
 ## 4 Falsification Layers
 
-1. **Multi-pillar regression gate (`scripts/metric-gate.mjs`)**
+1. **Multi-pillar regression gate (`~/.config/opencode/scripts/metric-gate.mjs`)**
    - Freeze prior non-negotiable pillars once from a verified baseline:
      ```sh
-     node scripts/metric-gate.mjs freeze --current metrics/baseline.json --rules metrics/rules.json --out metrics/frozen.json --commit <sha>
+     node ~/.config/opencode/scripts/metric-gate.mjs freeze --current metrics/baseline.json --rules metrics/rules.json --out metrics/frozen.json --commit <sha>
      ```
    - Gate every candidate change against the frozen baseline (`exit 0` PASS, `exit 1` FAIL, `exit 2` error/tamper):
      ```sh
-     node scripts/metric-gate.mjs check --baseline metrics/frozen.json --current metrics/current.json
+     node ~/.config/opencode/scripts/metric-gate.mjs check --baseline metrics/frozen.json --current metrics/current.json
      ```
    - Do not weaken `hard_min`, `hard_max`, or tolerances without explicit re-approval and a fresh freeze.
 
@@ -29,10 +29,10 @@ Use this checklist for empirical or algorithmic R&D changes where static review 
 
 ## Logging Rule
 
-Every falsification run appends **one record** to `.sdlc/experiments.jsonl` via `scripts/experiment-ledger.mjs` (`kept`, `reverted`, `dead_end`, or `inconclusive`):
+Every falsification run appends **one record** to `.sdlc/experiments.jsonl` via `~/.config/opencode/scripts/experiment-ledger.mjs` (`kept`, `reverted`, `dead_end`, or `inconclusive`):
 
 ```sh
-node scripts/experiment-ledger.mjs log \
+node ~/.config/opencode/scripts/experiment-ledger.mjs log \
   --hypothesis "<falsifiable claim>" \
   --verdict kept|reverted|dead_end|inconclusive \
   --why "<concise evidence from metric-gate / fuzzer / red-team>" \

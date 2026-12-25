@@ -27,6 +27,61 @@ test('parse redirect writes', () => {
   assert.deepEqual(plugin.parseBashWriteTargets('echo hi >> outside.js'), ['outside.js']);
 });
 
+test('parse tee -a and inline python/node writes without flagging read-only open', () => {
+  assert.deepEqual(plugin.parseBashWriteTargets('echo x | tee -a outside.js'), ['outside.js']);
+  assert.deepEqual(
+    plugin.parseBashWriteTargets(`python3 -c "open('outside.py', 'w').write('x')"`),
+    ['outside.py'],
+  );
+  assert.deepEqual(
+    plugin.parseBashWriteTargets(`python3 -c "open('outside.py', 'r+').write('x')"`),
+    ['outside.py'],
+  );
+  assert.deepEqual(
+    plugin.parseBashWriteTargets(`python3 -c "Path('outside.py').write_text('x')"`),
+    ['outside.py'],
+  );
+  assert.deepEqual(
+    plugin.parseBashWriteTargets(`python3 -c "Path('outside.bin').write_bytes(b'x')"`),
+    ['outside.bin'],
+  );
+  assert.deepEqual(
+    plugin.parseBashWriteTargets(`node -e "fs.writeFileSync('outside.js', 'x')"`),
+    ['outside.js'],
+  );
+  assert.deepEqual(
+    plugin.parseBashWriteTargets(`node -e "fs.appendFile('outside.log', 'x')"`),
+    ['outside.log'],
+  );
+  assert.deepEqual(
+    plugin.parseBashWriteTargets(`python3 -c "open('/dev/null', 'w').write('x')"`),
+    [],
+  );
+  assert.deepEqual(
+    plugin.parseBashWriteTargets(`python3 -c "open('outside.py', 'r').read()"`),
+    [],
+  );
+  assert.deepEqual(
+    plugin.parseBashWriteTargets(`python3 -c "open('outside.py', 'rb').read()"`),
+    [],
+  );
+});
+
+test('bash tee/inline python write outside scope blocked', (t) => {
+  const root = makeRepo();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const gate = spec.buildGate(root, 'docs/plans/plan.md');
+  spec.writeGate(root, gate);
+  assert.throws(() => plugin.checkSpecGate('bash', { command: 'echo hi | tee -a outside.js' }, root), /spec gate|outside|blocked/i);
+  assert.throws(
+    () => plugin.checkSpecGate('bash', { command: `python3 -c "open('outside.py', 'w').write('x')"` }, root),
+    /spec gate|outside|blocked/i,
+  );
+  assert.doesNotThrow(
+    () => plugin.checkSpecGate('bash', { command: `python3 -c "open('outside.py', 'r').read()"` }, root),
+  );
+});
+
 test('bash redirect outside scope blocked', (t) => {
   const root = makeRepo();
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

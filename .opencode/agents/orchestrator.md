@@ -245,6 +245,7 @@ Pre-dispatch verify: check role→tier table before every dispatch; mismatch →
 - Reviewers = BRAIN tier = whatever model the orchestrator session runs (never hardcode a provider model).
 - Skipped gates are debt: record in ledger + retro-sweep before close.
 - Convergence cap (max 3 critic-fix rounds per workstream): inline diff/hunks; Round 2+: verify prior findings + regressions only (`CRITICAL`/`HIGH` block); still red at round 3 → escalate.
+- Milestone spot-critic (`spec`/`release` gates only): call `checkCrossFamilyCritic(brainModel, loadCriticOverride(), gate)`; on `unconfigured-skip`/`same-family-warning`, log debt row (never auto-spend).
 
 ## Limitations
 

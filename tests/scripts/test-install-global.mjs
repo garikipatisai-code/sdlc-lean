@@ -304,3 +304,23 @@ test('dirty flag becomes true after untracked file, commit unchanged', (t) => {
   assert.equal(manifest2.source.dirty, true);
   assert.equal(manifest2.source.commit, commitBefore);
 });
+
+test('global-installed plugin loads sibling scripts/experiment-ledger.mjs and injects compaction context', async (t) => {
+  const target = mkTmp('sdlc-exp-global-');
+  const project = mkTmp('sdlc-exp-proj-');
+  t.after(() => {
+    fs.rmSync(target, { recursive: true, force: true });
+    fs.rmSync(project, { recursive: true, force: true });
+  });
+  mod.installGlobal({ repo: mod.repoRoot, target });
+  const installedPlugin = await import(pathToFileURL(path.join(target, 'plugins/sdlc-lean.js')).href);
+  const ledgerMod = installedPlugin.loadExperimentLedger();
+  assert.ok(ledgerMod && typeof ledgerMod.summarizeForContext === 'function', 'global loadExperimentLedger must resolve sibling scripts/experiment-ledger.mjs');
+  ledgerMod.appendExperiment(project, {
+    hypothesis: 'Global compaction sentinel',
+    verdict: 'dead_end',
+    why: 'Verified from global install layout',
+  });
+  const parts = installedPlugin.compactionContext(project);
+  assert.ok(parts.some((p) => p.includes('Global compaction sentinel')), 'global compactionContext must inject experiment ledger');
+});

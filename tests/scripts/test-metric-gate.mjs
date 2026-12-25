@@ -156,3 +156,14 @@ test('CLI freeze/check round-trip, --force check, --json output, tamper exit 2, 
   assert.equal(runCli(['check', '--root', tmp, '--baseline', 'frozen.json', '--current', 'link.json']).status, 2);
   assert.equal(runCli(['freeze', '--root', tmp, '--current', 'current.json', '--rules', 'rules.json', '--out', 'link.json', '--force']).status, 2);
 });
+
+test('metric-gate CLI defaults --root to process.cwd() when omitted', (t) => {
+  const tmp = mkTmp(t);
+  fs.writeFileSync(path.join(tmp, 'current.json'), JSON.stringify(sampleCurrent));
+  fs.writeFileSync(path.join(tmp, 'rules.json'), JSON.stringify(sampleRules));
+  const f = spawnSync(process.execPath, [scriptPath, 'freeze', '--current', 'current.json', '--rules', 'rules.json', '--out', 'cwd-frozen.json'], { cwd: tmp, encoding: 'utf8' });
+  assert.equal(f.status, 0, f.stderr);
+  const c = spawnSync(process.execPath, [scriptPath, 'check', '--baseline', 'cwd-frozen.json', '--current', 'current.json'], { cwd: tmp, encoding: 'utf8' });
+  assert.equal(c.status, 0, c.stderr);
+  assert.match(c.stdout, /metric-gate: PASS/);
+});

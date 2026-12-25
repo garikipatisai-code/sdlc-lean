@@ -142,3 +142,12 @@ test('slice enforces 200-line cap and security guards block traversal, symlinks,
     assert.equal(r.status, 2, `expected exit 2 for ${bad}`);
   }
 });
+
+test('code-outline CLI defaults --root to process.cwd() when omitted', (t) => {
+  const tmp = mkTmp(t);
+  fs.writeFileSync(path.join(tmp, 'mod.py'), 'def greet():\n    return "hi"\n');
+  const r = spawnSync(process.execPath, [scriptPath, 'outline', 'mod.py', '--json'], { cwd: tmp, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const parsed = JSON.parse(r.stdout);
+  assert.deepEqual(parsed.map((s) => s.symbol), ['greet']);
+});

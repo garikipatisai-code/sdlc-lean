@@ -439,7 +439,7 @@ const parseCliArgs = (argv) => {
   if (sub !== 'check' && sub !== 'freeze') {
     fail('unknown-command', `expected "check" or "freeze", got: ${sub}`);
   }
-  const opts = { command: sub, root: DEFAULT_ROOT, json: false, force: false };
+  const opts = { command: sub, root: process.cwd(), json: false, force: false };
   const takeValue = (flag, idx) => {
     const val = argv[idx + 1];
     if (val === undefined || val.startsWith('--')) {

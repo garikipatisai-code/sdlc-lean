@@ -536,7 +536,7 @@ const parseCliArgs = (argv) => {
   if (!['outline', 'anchor', 'slice'].includes(sub)) {
     fail('unknown-command', `expected outline|anchor|slice, got: ${sub}`);
   }
-  const opts = { command: sub, file: '', root: DEFAULT_ROOT, json: false };
+  const opts = { command: sub, file: '', root: process.cwd(), json: false };
   const takeValue = (flag, idx) => {
     const val = argv[idx + 1];
     if (val === undefined || val.startsWith('--')) fail('missing-value', `${flag} requires a value`);

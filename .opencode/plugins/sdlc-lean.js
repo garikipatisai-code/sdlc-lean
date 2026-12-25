@@ -89,6 +89,7 @@ const loadExperimentLedger = (() => {
     if (done) return cached;
     const req = createRequire(import.meta.url);
     const candidates = [
+      path.resolve(__dirname, '..', 'scripts', 'experiment-ledger.mjs'),
       path.resolve(__dirname, '..', '..', 'scripts', 'experiment-ledger.mjs'),
     ];
     for (const candidate of candidates) {
@@ -389,7 +390,45 @@ const _statFile = (p) => {
   }
 };
 
-// Stat-only JSON check for optional MCP servers in OpenCode config (fail-open, zero spawns).
+// Zero-dep string-aware JSONC stripper: preserves strings (including "https://..."),
+// strips // and /* */ comments outside strings, and removes trailing commas before } or ].
+const _stripJsonc = (raw) => {
+  const s = String(raw ?? '');
+  let out = '';
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < s.length; i += 1) {
+    const ch = s[i];
+    const next = s[i + 1];
+    if (inString) {
+      out += ch;
+      if (escaped) { escaped = false; }
+      else if (ch === '\\') { escaped = true; }
+      else if (ch === '"') { inString = false; }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      continue;
+    }
+    if (ch === '/' && next === '/') {
+      while (i < s.length && s[i] !== '\n') i += 1;
+      if (i < s.length) out += '\n';
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < s.length && !(s[i] === '*' && s[i + 1] === '/')) i += 1;
+      i += 1;
+      continue;
+    }
+    out += ch;
+  }
+  return out.replace(/,\s*([}\]])/g, '$1');
+};
+
+// Stat-only JSON/JSONC check for optional MCP servers in OpenCode config (fail-open, zero spawns).
 const _detectMcpConfig = (serverName, capName) => {
   const cfgBase = path.join(
     process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'),
@@ -397,6 +436,7 @@ const _detectMcpConfig = (serverName, capName) => {
   );
   const candidates = [
     path.join(cfgBase, 'opencode.json'),
+    path.join(cfgBase, 'opencode.jsonc'),
     path.join(cfgBase, 'mcp.json'),
   ];
   const O_NOFOLLOW = fs.constants.O_NOFOLLOW ?? 0;
@@ -408,12 +448,15 @@ const _detectMcpConfig = (serverName, capName) => {
       fd = fs.openSync(cfgPath, fs.constants.O_RDONLY | O_NOFOLLOW);
       const fst = fs.fstatSync(fd);
       if (!fst.isFile() || fst.size > 1024 * 1024) continue;
-      const parsed = JSON.parse(fs.readFileSync(fd, 'utf8'));
-      const mcp = parsed && typeof parsed === 'object' ? parsed.mcp : null;
-      const mcpServers = parsed && typeof parsed === 'object' ? parsed.mcpServers : null;
+      const raw = fs.readFileSync(fd, 'utf8');
+      const parsed = JSON.parse(cfgPath.endsWith('.jsonc') ? _stripJsonc(raw) : raw);
+      const mcp = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed.mcp : null;
+      const mcpNested = mcp && typeof mcp === 'object' && !Array.isArray(mcp) ? mcp.servers : null;
+      const mcpServers = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed.mcpServers : null;
       if (
-        (mcp && typeof mcp === 'object' && Object.hasOwn(mcp, serverName))
-        || (mcpServers && typeof mcpServers === 'object' && Object.hasOwn(mcpServers, serverName))
+        (mcp && typeof mcp === 'object' && !Array.isArray(mcp) && Object.hasOwn(mcp, serverName))
+        || (mcpNested && typeof mcpNested === 'object' && !Array.isArray(mcpNested) && Object.hasOwn(mcpNested, serverName))
+        || (mcpServers && typeof mcpServers === 'object' && !Array.isArray(mcpServers) && Object.hasOwn(mcpServers, serverName))
       ) {
         registerCapability(capName, { name: capName, source: cfgPath });
         return true;

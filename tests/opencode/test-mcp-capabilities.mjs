@@ -180,6 +180,35 @@ test('autoDetectCapabilities detects optional epistemic-sheaf MCP config (fail-o
     fs.writeFileSync(path.join(cfgDir, 'opencode.json'), '{not-json');
     plugin.autoDetectCapabilities();
     assert.equal(plugin.hasCapability('mcp:epistemic-sheaf'), false);
+
+    // V2 nested mcp.servers shape in opencode.json.
+    fs.writeFileSync(
+      path.join(cfgDir, 'opencode.json'),
+      JSON.stringify({ mcp: { servers: { 'epistemic-sheaf': { type: 'local' } } } }),
+    );
+    plugin.autoDetectCapabilities();
+    assert.equal(plugin.hasCapability('mcp:epistemic-sheaf'), true);
+
+    // opencode.jsonc with // comments, /* */ comments, URLs inside strings, and trailing commas.
+    fs.unlinkSync(path.join(cfgDir, 'opencode.json'));
+    fs.writeFileSync(
+      path.join(cfgDir, 'opencode.jsonc'),
+      [
+        '{',
+        '  // line comment',
+        '  "$schema": "https://opencode.ai/config.json", /* block comment */',
+        '  "mcp": {',
+        '    "servers": {',
+        '      "context7": { "url": "https://mcp.context7.com/mcp", },',
+        '      "epistemic-sheaf": { "command": "epistemic-mcp", },',
+        '    },',
+        '  },',
+        '}',
+      ].join('\n'),
+    );
+    plugin.autoDetectCapabilities();
+    assert.equal(plugin.hasCapability('mcp:epistemic-sheaf'), true);
+    assert.equal(plugin.hasCapability('mcp:context7'), true);
   } finally {
     if (prev === undefined) delete process.env.XDG_CONFIG_HOME;
     else process.env.XDG_CONFIG_HOME = prev;

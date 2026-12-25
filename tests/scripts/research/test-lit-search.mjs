@@ -115,3 +115,28 @@ test('CLI exits 2 on disallowed source or missing query', () => {
   assert.equal(spawnSync(process.execPath, [scriptPath, '--query', 'x', '--source', 'evil'], { encoding: 'utf8' }).status, 2);
   assert.equal(spawnSync(process.execPath, [scriptPath], { encoding: 'utf8' }).status, 2);
 });
+
+test('searchLiterature with source=both interleaves arXiv and OpenAlex before limit slice', async () => {
+  const arxivXml = `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom">${
+    [1, 2, 3, 4].map((n) => `<entry><id>https://arxiv.org/abs/2612.1000${n}</id><published>2026-12-0${n}T00:00:00Z</published><title>ArXiv ${n}</title><summary>S${n}</summary><author><name>A${n}</name></author></entry>`).join('')
+  }</feed>`;
+  const openalexJson = JSON.stringify({
+    results: [1, 2, 3, 4].map((n) => ({
+      id: `https://openalex.org/W100${n}`,
+      title: `OpenAlex ${n}`,
+      publication_year: 2026,
+      primary_location: { landing_page_url: `https://example.org/oa/${n}`, source: { display_name: 'Venue' } },
+      authorships: [{ author: { display_name: `O${n}` } }],
+      abstract_inverted_index: { abstract: [0] },
+    })),
+  });
+  const fetchFn = async (url) => {
+    if (url.startsWith(lit.ALLOWED_ENDPOINTS.arxiv)) return fakeResponse(arxivXml);
+    if (url.startsWith(lit.ALLOWED_ENDPOINTS.openalex)) return fakeResponse(openalexJson);
+    throw new Error(`unexpected URL: ${url}`);
+  };
+  const res = await lit.searchLiterature({ query: 'x', source: 'both', limit: 4, fetchFn });
+  assert.equal(res.count, 4);
+  assert.deepEqual(res.results.map((r) => r.origin), ['arxiv', 'openalex', 'arxiv', 'openalex']);
+  assert.deepEqual(res.results.map((r) => r.title), ['ArXiv 1', 'OpenAlex 1', 'ArXiv 2', 'OpenAlex 2']);
+});

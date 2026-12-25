@@ -251,18 +251,29 @@ export const searchLiterature = async ({ query, source = 'both', limit = DEFAULT
     throw err;
   }
 
-  const collected = [];
+  let arxivRows = [];
+  let openalexRows = [];
   if (source === 'arxiv' || source === 'both') {
     const url = `${ALLOWED_ENDPOINTS.arxiv}?search_query=all:${encodeURIComponent(q)}&start=0&max_results=${limit}&sortBy=submittedDate&sortOrder=descending`;
     const xml = await fetchBoundedText(url, fetchFn, timeoutMs, maxBytes);
-    collected.push(...parseArxivAtom(xml, { since }));
+    arxivRows = parseArxivAtom(xml, { since });
   }
   if (source === 'openalex' || source === 'both') {
     const params = new URLSearchParams({ search: q, 'per-page': String(limit) });
     if (since) params.set('filter', `from_publication_date:${since}`);
     const url = `${ALLOWED_ENDPOINTS.openalex}?${params.toString()}`;
     const json = await fetchBoundedText(url, fetchFn, timeoutMs, maxBytes);
-    collected.push(...parseOpenAlexJson(json));
+    openalexRows = parseOpenAlexJson(json);
+  }
+  const collected = [];
+  if (source === 'both') {
+    const maxLen = Math.max(arxivRows.length, openalexRows.length);
+    for (let i = 0; i < maxLen; i += 1) {
+      if (i < arxivRows.length) collected.push(arxivRows[i]);
+      if (i < openalexRows.length) collected.push(openalexRows[i]);
+    }
+  } else {
+    collected.push(...arxivRows, ...openalexRows);
   }
   const results = dedupeResults(collected).slice(0, limit);
   return { query: q, source, count: results.length, results };

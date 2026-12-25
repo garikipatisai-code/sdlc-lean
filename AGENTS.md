@@ -5,10 +5,10 @@ OpenCode SDLC suite. Source of truth: `.opencode/` + `scripts/`. Keep this file 
 ## Structure
 
 - `.opencode/skills/<name>/SKILL.md` — one skill/dir, `name`==dir, `Use when...` descriptions only.
-- `.opencode/agents/*.md` — subagent workers; `orchestrator` is `mode: primary`. BRAIN inherits session model; MUSCLE (`explorer`,`implementer`,`test-writer`) pins `MUSCLE_PIN` (`npm run switch:muscle`).
+- `.opencode/agents/*.md` — 10 subagent/primary definitions; `orchestrator` is `mode: primary`. BRAIN inherits session model; MUSCLE (`explorer`,`implementer`,`test-writer`,`debugger`,`verifier`) pins `MUSCLE_PIN` (or out-of-git `~/.config/opencode/muscle-pool.json` via `npm run switch:muscle -- --runtime --pool ...`).
 - `.opencode/commands/*.md` — slash commands, `$ARGUMENTS`.
 - `.opencode/plugins/sdlc-lean.js` — zero-dep, V1+V2 compat, fail-open. Never add deps.
-- `scripts/validate-skills.mjs` (skill lint); `scripts/switch-muscle.mjs`; `scripts/spec-check.mjs` (`.sdlc/spec-gate.json`); `scripts/install-global.mjs` (`npm run install:global`, manifest-pruned, never touches user files).
+- `scripts/validate-skills.mjs` (skill lint); `scripts/switch-muscle.mjs` + `scripts/rotate-muscle.mjs`; `scripts/metric-gate.mjs`, `scripts/experiment-ledger.mjs`, `scripts/code-outline.mjs`, `scripts/research/lit-search.mjs`; `scripts/spec-check.mjs` (`.sdlc/spec-gate.json`); `scripts/install-global.mjs` (`npm run install:global`, manifest-pruned, preserves runtime `muscle-pool.json` pin).
 - `tests/opencode/*.mjs`, `tests/scripts/*.mjs` (`node --test`); `tests/eval/*.mjs` (pure). `eval/run.mjs` dry by default (`--run` to spend), never in verify/CI.
 
 ## Commands

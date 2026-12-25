@@ -54,8 +54,8 @@ Commands that bypass router inference:
 | Term | Meaning |
 |---|---|
 | BRAIN | The orchestrator session model. UNPINNED; it inherits your session. |
-| MUSCLE | One pinned free link for worker dispatch (`MUSCLE_PIN` / `POOL[0]` in `.opencode/plugins/sdlc-lean.js` and `.opencode/agents/` frontmatter, cost 0/0; switched via `npm run switch:muscle`). |
-| POOL | The single free-model vocabulary: `POOL == QUOTA_POOL == FALLBACK_TRIO`. One link, no round-robin. |
+| MUSCLE | Pinned free link(s) for worker dispatch (`MUSCLE_PIN` / `POOL[0]` in `.opencode/plugins/sdlc-lean.js` and `.opencode/agents/{explorer,implementer,test-writer,debugger,verifier}.md`, cost 0/0; switched via `npm run switch:muscle`). |
+| POOL | Static git-tracked single-link vocabulary (`POOL == QUOTA_POOL == FALLBACK_TRIO`). Optional out-of-git runtime pool (`~/.config/opencode/muscle-pool.json`, 1–3 slots) rotates without dirtying git. |
 
 ## What's inside
 
@@ -64,9 +64,10 @@ Full skill and agent reference: [USAGE.md](USAGE.md#5-skills--agents-reference).
 | Area | Contents |
 |---|---|
 | Skills (56) | Router, brainstorming, plans, TDD, debugging, verification, reviews, security, research, docs, games, 16 thin domain skills. |
-| Agents (8) | `orchestrator`, `implementer`, `planner`, `code-reviewer`, `test-writer`, `explorer`, `security-reviewer`, `researcher`. |
+| Agents (10) | `orchestrator`, `explorer`, `researcher`, `planner`, `implementer`, `test-writer`, `debugger`, `verifier`, `code-reviewer`, `security-reviewer`. |
 | Commands (10) | `/feature`, `/bugfix`, `/security-audit`, `/refactor`, `/reverse-engineer`, `/game`, `/preview`, `/release`, `/sdlc-lean`, `/determined`. |
-| Research helpers | `scripts/research/`: protocol freeze, sha256 cache binding, device locks, clustering, phase ledger. |
+| Research helpers | `scripts/research/`: protocol freeze, sha256 cache binding, device locks, clustering, phase ledger, `lit-search.mjs` (arXiv/OpenAlex). |
+| R&D helpers | `~/.config/opencode/scripts/`: `metric-gate.mjs` (multi-pillar regression lock), `experiment-ledger.mjs` (`.sdlc/experiments.jsonl`), `code-outline.mjs` (Python/JS/TS/Go/Rust anchors), `rotate-muscle.mjs` (pool failover). |
 | Spec gate | An approved plan writes `.sdlc/spec-gate.json` with hashes and a `files`/`allow` scope. |
 | Host evidence | Hash-only advisory log: `.sdlc/host-evidence.jsonl`. |
 | Autonomy | `orchestrator` + `autonomous-loop` + `option-selection`: goal loops until acceptance or budget stop. |
@@ -110,7 +111,10 @@ node scripts/validate-skills.mjs        # lint only
 node --test                             # tests only
 node scripts/host-evidence.mjs status   # advisory host-evidence check
 npm run eval                            # live harness, DRY by default
-npm run switch:muscle -- <account>/<id>#<variant> --variants <v1|v2> --install  # probe, switch MUSCLE pin, verify, install
+npm run switch:muscle -- <account>/<id>#<variant> --variants <v1|v2> --install  # probe, switch static MUSCLE pin (9 files), verify, install
+npm run switch:muscle -- --runtime --pool '<s1>,<s2>[,<s3>]' --probe-file <probe.json>  # out-of-git 1–3 slot runtime pool (clean git)
+node scripts/switch-muscle.mjs --print-effective                                  # show active pool (runtime or static)
+node ~/.config/opencode/scripts/rotate-muscle.mjs --dry-run                       # preview / rotate to next healthy slot
 ```
 
 The live harness uses a real OpenCode session in a throwaway project and records tokens and cost. It spends nothing without `--run`, and `--max-probes` caps it. It never runs in CI.
@@ -125,13 +129,14 @@ Live results: [`eval/results/`](eval/results/).
 
 ## Model routing
 
-- BRAIN is the orchestrator session model. It is UNPINNED and inherits your session; reviewers, planner, researcher synthesis, and brainstorming use it. Paid fallback is the session model only, with explicit spend approval and ask-to-extend.
-- MUSCLE is the single pinned free link (`MUSCLE_PIN` / `POOL[0]` in `.opencode/plugins/sdlc-lean.js` + `.opencode/agents/{explorer,implementer,test-writer}.md`; cost 0/0; `POOL == QUOTA_POOL == FALLBACK_TRIO`, pin 2). Switch pins in one command: `npm run switch:muscle -- <account>/<id>#<variant> --variants <v1|v2> --install` (validates spec, runs fail-closed probe gate, rewrites the 7 runtime/agent files atomically, runs `npm run verify`, and refreshes global install).
-- `429` or a provider error → stop and escalate to BRAIN. Never hop accounts, discover at dispatch, substitute another free model, or silently downgrade.
-- The critic gate is mandatory on BRAIN: every implementer and test-writer output faces `code-reviewer` and `security-reviewer` before any completion claim. No exceptions.
+- BRAIN is the orchestrator session model. It is UNPINNED and inherits your session; reviewers, planner, researcher synthesis, and brainstorming use it. Paid fallback is the session model only, with explicit spend approval and ask-to-extend. Optional cross-family milestone spot-critic (`spec`/`release` gates only): `~/.config/opencode/critic-override.json` (zero auto-spend; logs debt if unconfigured or same-family).
+- Static MUSCLE pin is the single free link (`MUSCLE_PIN` / `POOL[0]` in `.opencode/plugins/sdlc-lean.js` + `.opencode/agents/{explorer,implementer,test-writer,debugger,verifier}.md`; cost 0/0; `POOL == QUOTA_POOL == FALLBACK_TRIO`, pin 2). Switch tracked pin in one command: `npm run switch:muscle -- <account>/<id>#<variant> --variants <v1|v2> --install` (validates spec, runs fail-closed probe gate, rewrites the 9 runtime/agent files atomically, runs `npm run verify`, and refreshes global install).
+- **Runtime MUSCLE pool & rotation (recommended, out-of-git):** configure 1–3 pre-probed free slots in `~/.config/opencode/muscle-pool.json` without dirtying git — `npm run switch:muscle -- --runtime --pool '<s1>,<s2>[,<s3>]' --probe-file <probe.json>` (syncs `~/.config/opencode/agents/*.md`, preserved across `npm run install:global`; optional `--probe-cache <path>` with 24h TTL). Rotate after a `429`/provider error from any repo with `node ~/.config/opencode/scripts/rotate-muscle.mjs` (or `npm run switch:muscle -- --rotate`; `--dry-run`, `--root <repo>`, `--json`), and inspect with `node scripts/switch-muscle.mjs --print-effective`.
+- When all free slots cool down → stop and escalate to BRAIN. Never discover at dispatch, substitute an unprobed model, or auto-spend.
+- The critic gate is mandatory on BRAIN: every implementer and test-writer output faces `code-reviewer` and `security-reviewer` before any completion claim (max 3 critic-fix rounds; Round 2+ checks prior findings + regressions only).
 - Secrets NEVER go to any free endpoint. Non-secret code may use any endpoint, including non-ZDR training endpoints.
 
-Full rules, cooldown circuit, admission caps, and escalation ladder: [USAGE.md](USAGE.md#model-routing).
+Full rules, probe JSON format, cooldown circuit, admission caps, escalation ladder, and R&D helper commands: [USAGE.md](USAGE.md#model-routing).
 
 ## Spec gate
 

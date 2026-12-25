@@ -389,8 +389,8 @@ const _statFile = (p) => {
   }
 };
 
-// Stat-only JSON check for optional epistemic-sheaf MCP config (fail-open, zero spawns).
-const _detectEpistemicSheaf = () => {
+// Stat-only JSON check for optional MCP servers in OpenCode config (fail-open, zero spawns).
+const _detectMcpConfig = (serverName, capName) => {
   const cfgBase = path.join(
     process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'),
     'opencode',
@@ -412,10 +412,10 @@ const _detectEpistemicSheaf = () => {
       const mcp = parsed && typeof parsed === 'object' ? parsed.mcp : null;
       const mcpServers = parsed && typeof parsed === 'object' ? parsed.mcpServers : null;
       if (
-        (mcp && typeof mcp === 'object' && Object.hasOwn(mcp, 'epistemic-sheaf'))
-        || (mcpServers && typeof mcpServers === 'object' && Object.hasOwn(mcpServers, 'epistemic-sheaf'))
+        (mcp && typeof mcp === 'object' && Object.hasOwn(mcp, serverName))
+        || (mcpServers && typeof mcpServers === 'object' && Object.hasOwn(mcpServers, serverName))
       ) {
-        registerCapability('mcp:epistemic-sheaf', { name: 'mcp:epistemic-sheaf', source: cfgPath });
+        registerCapability(capName, { name: capName, source: cfgPath });
         return true;
       }
     } catch {
@@ -426,7 +426,36 @@ const _detectEpistemicSheaf = () => {
       }
     }
   }
-  try { _capabilities.delete('mcp:epistemic-sheaf'); } catch { /* silent-skip */ }
+  try { _capabilities.delete(capName); } catch { /* silent-skip */ }
+  return false;
+};
+
+// Pure PATH scan using accessSync(X_OK) — zero spawns (fail-open).
+const _detectPathCli = (binName, capName) => {
+  try {
+    const rawPath = process.env.PATH;
+    if (typeof rawPath !== 'string' || !rawPath) {
+      try { _capabilities.delete(capName); } catch { /* silent-skip */ }
+      return false;
+    }
+    for (const dir of rawPath.split(path.delimiter)) {
+      if (!dir) continue;
+      const candidate = path.join(dir, binName);
+      try {
+        fs.accessSync(candidate, fs.constants.X_OK);
+        const st = fs.statSync(candidate);
+        if (st && st.isFile()) {
+          registerCapability(capName, { name: capName, bin: candidate });
+          return true;
+        }
+      } catch {
+        // try next PATH entry
+      }
+    }
+  } catch {
+    // fail-open
+  }
+  try { _capabilities.delete(capName); } catch { /* silent-skip */ }
   return false;
 };
 
@@ -450,8 +479,11 @@ export const autoDetectCapabilities = (binPath) => {
       } else {
         try { _capabilities.delete('mcp:notebooklm'); } catch { /* silent-skip */ }
       }
-      const sheafPresent = _detectEpistemicSheaf();
-      return geminiPresent || legacyPresent || sheafPresent;
+      const sheafPresent = _detectMcpConfig('epistemic-sheaf', 'mcp:epistemic-sheaf');
+      const serenaPresent = _detectMcpConfig('serena', 'mcp:serena');
+      const sgPresent = _detectPathCli('sg', 'cli:ast-grep');
+      const ctagsPresent = _detectPathCli('ctags', 'cli:ctags');
+      return geminiPresent || legacyPresent || sheafPresent || serenaPresent || sgPresent || ctagsPresent;
     }
     if (typeof binPath !== 'string') return false;
     let p = binPath.trim();
@@ -3010,7 +3042,15 @@ export const resolveNextFreeLink = (pool, failedId, predicates) => {
         if (!capable) continue;
       }
       let safe;
-      try { safe = isSafe(id); } catch { continue; }
+      try {
+        const hashIdx = id.indexOf('#');
+        if (isSafe === isSafeModel && hashIdx !== -1) {
+          const variantPart = id.slice(hashIdx + 1);
+          safe = /^[A-Za-z0-9_-]+$/.test(variantPart) && isSafeModel(bareId(id));
+        } else {
+          safe = isSafe(id);
+        }
+      } catch { continue; }
       if (!safe) continue;
       let cooling;
       try { cooling = isCoolingDown(id) || isCoolingDown(bareId(id)); } catch { continue; }
@@ -3047,6 +3087,98 @@ export const resolveNextFreeLink = (pool, failedId, predicates) => {
   }
 };
 export const resolveNextFreeQuotaLink = resolveNextFreeLink;
+
+// --- Out-of-git runtime MUSCLE pool override (Phase B1) ---------------------
+export const RUNTIME_POOL_SCHEMA = 'sdlc-lean/muscle-pool@1';
+export const RUNTIME_POOL_MAX_BYTES = 16384;
+export const FREE_MUSCLE_RE = /^(opencode-go\/.+-(free|contributor)|console-openrouter2?\/.*:free)$/;
+const _RUNTIME_VARIANT_RE = /^[A-Za-z0-9_-]+$/;
+
+export const resolveRuntimePoolPath = (env = process.env) => {
+  try {
+    const e = env && typeof env === 'object' ? env : process.env;
+    const xdg = typeof e.XDG_CONFIG_HOME === 'string' ? e.XDG_CONFIG_HOME.trim() : '';
+    if (xdg !== '') {
+      if (!path.isAbsolute(xdg)) return '';
+      return path.join(xdg, 'opencode', 'muscle-pool.json');
+    }
+    const home = typeof e.HOME === 'string' && e.HOME.trim() !== '' ? e.HOME.trim() : os.homedir();
+    if (!path.isAbsolute(home)) return '';
+    return path.join(home, '.config', 'opencode', 'muscle-pool.json');
+  } catch {
+    return '';
+  }
+};
+
+export const loadRuntimeMusclePool = (env = process.env) => {
+  let fd;
+  try {
+    const poolPath = resolveRuntimePoolPath(env);
+    if (!poolPath) return null;
+    const lst = fs.lstatSync(poolPath);
+    if (lst.isSymbolicLink() || !lst.isFile() || lst.size > RUNTIME_POOL_MAX_BYTES) return null;
+    const O_NOFOLLOW = fs.constants.O_NOFOLLOW ?? 0;
+    fd = fs.openSync(poolPath, fs.constants.O_RDONLY | O_NOFOLLOW);
+    const fst = fs.fstatSync(fd);
+    if (!fst.isFile() || fst.size > RUNTIME_POOL_MAX_BYTES) return null;
+    const parsed = JSON.parse(fs.readFileSync(fd, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    if (parsed.schema !== RUNTIME_POOL_SCHEMA) return null;
+    if (!Array.isArray(parsed.slots) || parsed.slots.length < 1 || parsed.slots.length > 3) return null;
+    const seenIds = new Set();
+    const validatedSlots = [];
+    const pins = [];
+    for (const slot of parsed.slots) {
+      if (!slot || typeof slot !== 'object' || Array.isArray(slot)) return null;
+      if (slot.probe_ok !== true) return null;
+      const id = slot.id;
+      if (typeof id !== 'string' || id.trim() !== id || id.includes('#') || /\s/.test(id)) return null;
+      const slash = id.indexOf('/');
+      if (slash <= 0 || slash === id.length - 1 || id.includes('//')) return null;
+      const account = id.slice(0, slash);
+      if (!ACCOUNTS.includes(account)) return null;
+      if (!isQualifiedModelId(id) || !isSafeModel(id) || isDeniedModel(id) || isSecretLike(id)) return null;
+      if (!FREE_MUSCLE_RE.test(id)) return null;
+      const variant = slot.variant === undefined ? '' : slot.variant;
+      if (typeof variant !== 'string' || (variant !== '' && !_RUNTIME_VARIANT_RE.test(variant))) return null;
+      const variants = slot.variants === undefined ? '' : slot.variants;
+      if (typeof variants !== 'string') return null;
+      if (variants !== '') {
+        if (/\s/.test(variants)) return null;
+        const parts = variants.split('|');
+        if (parts.some((v) => v !== '' && !_RUNTIME_VARIANT_RE.test(v))) return null;
+      }
+      if (seenIds.has(id)) return null;
+      seenIds.add(id);
+      const entry = { id, variant, variants, probe_ok: true };
+      if (slot.probe_skipped === true) entry.probe_skipped = true;
+      validatedSlots.push(entry);
+      pins.push(variant ? `${id}#${variant}` : id);
+    }
+    return {
+      schema: RUNTIME_POOL_SCHEMA,
+      updated_at: typeof parsed.updated_at === 'string' ? parsed.updated_at : null,
+      slots: validatedSlots,
+      pins,
+    };
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch { /* already closed */ }
+    }
+  }
+};
+
+export const resolveEffectivePool = (staticPool = POOL, env = process.env) => {
+  try {
+    const rt = loadRuntimeMusclePool(env);
+    if (rt && Array.isArray(rt.pins) && rt.pins.length >= 1) return [...rt.pins];
+  } catch {
+    // fail-open to static pool
+  }
+  return Array.isArray(staticPool) ? [...staticPool] : [...POOL];
+};
 
 // --- Worker self-failover on quota error (explicit helper, no hooks) -----
 // Fail-open quota-aware failover: on 429/provider-error (classifyQuotaError)

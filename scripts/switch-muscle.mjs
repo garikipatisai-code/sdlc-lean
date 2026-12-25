@@ -6,15 +6,23 @@
  * gate (`cost 0/0`, `tool_call`, caps proven), atomically rewrites the 9 runtime
  * and agent files, and runs `npm run verify` (and optionally `npm run install:global`).
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import {
   ACCOUNTS,
+  FREE_MUSCLE_RE,
+  POOL,
+  RUNTIME_POOL_MAX_BYTES,
+  RUNTIME_POOL_SCHEMA,
   isQualifiedModelId,
   isDeniedModel,
   isSecretLike,
+  loadRuntimeMusclePool,
+  resolveEffectivePool,
+  resolveRuntimePoolPath,
 } from '../.opencode/plugins/sdlc-lean.js';
 
 const DEFAULT_ROOT = path.resolve(import.meta.dirname, '..');
@@ -32,7 +40,7 @@ const TARGET_FILES = Object.freeze([
 ]);
 
 const VARIANT_RE = /^[A-Za-z0-9_-]+$/;
-const FREE_MUSCLE_RE = /^(opencode-go\/.+-(free|contributor)|console-openrouter2?\/.*:free)$/;
+const PROBE_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Replace `expectedCount` matches of `regex` in `text`, throwing if count mismatches.
@@ -349,19 +357,184 @@ const runNpmScript = (root, scriptName) => {
   }
 };
 
+const loadProbeCache = (cachePath) => {
+  const abs = path.resolve(cachePath);
+  const raw = JSON.parse(fs.readFileSync(abs, 'utf8'));
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('Probe cache must be a JSON object with fetched_at and catalog');
+  }
+  const fetchedMs = Date.parse(String(raw.fetched_at || ''));
+  if (!Number.isFinite(fetchedMs)) {
+    throw new Error('Probe cache missing valid fetched_at ISO timestamp');
+  }
+  const ageMs = Date.now() - fetchedMs;
+  if (ageMs > PROBE_CACHE_MAX_AGE_MS) {
+    throw new Error(`Probe cache is stale (${Math.round(ageMs / 3600000)}h > 24h max)`);
+  }
+  if (ageMs < -60_000) {
+    throw new Error('Probe cache fetched_at is in the future');
+  }
+  if (!Array.isArray(raw.catalog)) {
+    throw new Error('Probe cache must include a catalog array');
+  }
+  return raw.catalog;
+};
+
+const writeRuntimePoolAtomic = (poolPath, payloadObj) => {
+  if (!poolPath || !path.isAbsolute(poolPath)) {
+    throw new Error('Invalid runtime pool path (check XDG_CONFIG_HOME is absolute)');
+  }
+  const payload = Buffer.from(JSON.stringify(payloadObj, null, 2) + '\n', 'utf8');
+  if (payload.length > RUNTIME_POOL_MAX_BYTES) {
+    throw new Error(`Runtime pool exceeds ${RUNTIME_POOL_MAX_BYTES} bytes`);
+  }
+  const dir = path.dirname(poolPath);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  }
+  const dirSt = fs.lstatSync(dir);
+  if (dirSt.isSymbolicLink() || !dirSt.isDirectory()) {
+    throw new Error(`Refusing symlinked or non-directory runtime pool dir: ${dir}`);
+  }
+  try {
+    const existing = fs.lstatSync(poolPath);
+    if (existing.isSymbolicLink() || !existing.isFile()) {
+      throw new Error(`Refusing symlinked or non-regular runtime pool target: ${poolPath}`);
+    }
+  } catch (err) {
+    if (!err || err.code !== 'ENOENT') throw err;
+  }
+  const O_NOFOLLOW = fs.constants.O_NOFOLLOW ?? 0;
+  const tmpPath = path.join(dir, `.muscle-pool.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`);
+  let fd;
+  let wroteTmp = false;
+  try {
+    fd = fs.openSync(tmpPath, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | O_NOFOLLOW, 0o600);
+    wroteTmp = true;
+    let off = 0;
+    while (off < payload.length) {
+      off += fs.writeSync(fd, payload, off, payload.length - off);
+    }
+    fs.closeSync(fd);
+    fd = undefined;
+    try {
+      const dst = fs.lstatSync(poolPath);
+      if (dst.isSymbolicLink() || !dst.isFile()) {
+        throw new Error(`Refusing symlinked runtime pool destination: ${poolPath}`);
+      }
+    } catch (err) {
+      if (!err || err.code !== 'ENOENT') throw err;
+    }
+    fs.renameSync(tmpPath, poolPath);
+    wroteTmp = false;
+  } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch { /* already closed */ }
+    }
+    if (wroteTmp) {
+      try { fs.unlinkSync(tmpPath); } catch { /* best effort */ }
+    }
+  }
+};
+
 /**
- * Switch the canonical MUSCLE pin across runtime modules and agent files.
+ * Switch the canonical MUSCLE pin across runtime modules and agent files,
+ * OR write an out-of-git runtime pool override when `options.runtime` is true.
  */
 export const switchMuscle = async (options = {}) => {
   const root = path.resolve(options.root || DEFAULT_ROOT);
+  const env = options.env && typeof options.env === 'object' ? options.env : process.env;
+
+  if (options.pool !== undefined && options.pool !== '' && !options.runtime) {
+    throw new Error('--pool requires --runtime (tracked single-pin files only hold 1 slot)');
+  }
+
+  if (options.runtime) {
+    const rawList = options.pool !== undefined && options.pool !== ''
+      ? String(options.pool).split(',')
+      : [options.spec];
+    if (rawList.length < 1 || rawList.length > 3) {
+      throw new Error(`Runtime pool requires 1-3 slots, got ${rawList.length}`);
+    }
+    const parsedSlots = [];
+    const seenBare = new Set();
+    for (const rawItem of rawList) {
+      const item = typeof rawItem === 'string' ? rawItem.trim() : '';
+      if (!item) throw new Error('Runtime pool contains an empty slot');
+      const parsed = parseMuscleSpec(item, rawList.length === 1 ? options.variants : '');
+      if (seenBare.has(parsed.bareId)) {
+        throw new Error(`Duplicate slot in runtime pool: ${parsed.bareId}`);
+      }
+      seenBare.add(parsed.bareId);
+      parsedSlots.push(parsed);
+    }
+
+    const probeCatalog = options.probeData !== undefined
+      ? options.probeData
+      : (options.probeCache ? loadProbeCache(options.probeCache) : undefined);
+
+    if (!options.skipProbe) {
+      const pluginPath = path.join(root, '.opencode/plugins/sdlc-lean.js');
+      const targetPlugin = await import(pathToFileURL(pluginPath).href);
+      for (const slot of parsedSlots) {
+        const probeOpts = { targetId: slot.pin, allowUnpinned: true };
+        const probeRes = probeCatalog !== undefined
+          ? targetPlugin.probePinnedModel(probeCatalog, probeOpts)
+          : await targetPlugin.runCheapProbeGate(options.fetchFn || globalThis.fetch, probeOpts);
+        if (
+          !probeRes
+          || !probeRes.ok
+          || !probeRes.allowed
+          || !probeRes.costZero
+          || !probeRes.toolCall
+          || !probeRes.capsProven
+        ) {
+          throw new Error(
+            `Probe gate failed (fail-closed) for ${slot.pin}: ${probeRes?.reason || 'unproven'}`,
+          );
+        }
+      }
+    }
+
+    const runtimePath = resolveRuntimePoolPath(env);
+    if (!runtimePath) {
+      throw new Error('Cannot resolve runtime pool path (XDG_CONFIG_HOME must be absolute)');
+    }
+    const record = {
+      schema: RUNTIME_POOL_SCHEMA,
+      updated_at: new Date().toISOString(),
+      slots: parsedSlots.map((s) => ({
+        id: s.bareId,
+        variant: s.variant,
+        variants: s.variants,
+        probe_ok: true,
+        ...(options.skipProbe ? { probe_skipped: true } : {}),
+      })),
+    };
+    if (!options.dryRun) {
+      writeRuntimePoolAtomic(runtimePath, record);
+    }
+    return {
+      runtime: true,
+      dryRun: Boolean(options.dryRun),
+      runtimePath,
+      pins: parsedSlots.map((s) => s.pin),
+      slots: record.slots,
+      files: [],
+    };
+  }
+
   const parsed = parseMuscleSpec(options.spec, options.variants);
+  const probeCatalog = options.probeData !== undefined
+    ? options.probeData
+    : (options.probeCache ? loadProbeCache(options.probeCache) : undefined);
 
   if (!options.skipProbe) {
     const pluginPath = path.join(root, '.opencode/plugins/sdlc-lean.js');
     const targetPlugin = await import(pathToFileURL(pluginPath).href);
     const probeOpts = { targetId: parsed.pin, allowUnpinned: true };
-    const probeRes = options.probeData !== undefined
-      ? targetPlugin.probePinnedModel(options.probeData, probeOpts)
+    const probeRes = probeCatalog !== undefined
+      ? targetPlugin.probePinnedModel(probeCatalog, probeOpts)
       : await targetPlugin.runCheapProbeGate(options.fetchFn || globalThis.fetch, probeOpts);
 
     if (
@@ -414,10 +587,14 @@ const parseCliArgs = (argv) => {
     spec: '',
     variants: '',
     probeData: undefined,
+    probeCache: '',
     skipProbe: false,
     dryRun: false,
     verify: true,
     install: false,
+    runtime: false,
+    pool: '',
+    printEffective: false,
     root: DEFAULT_ROOT,
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -428,6 +605,18 @@ const parseCliArgs = (argv) => {
       const file = argv[++i];
       if (!file) throw new Error('--probe-file requires a path');
       opts.probeData = JSON.parse(fs.readFileSync(path.resolve(file), 'utf8'));
+    } else if (arg === '--probe-cache') {
+      const file = argv[++i];
+      if (!file) throw new Error('--probe-cache requires a path');
+      opts.probeCache = file;
+    } else if (arg === '--pool') {
+      const poolArg = argv[++i];
+      if (!poolArg) throw new Error('--pool requires 1-3 comma-separated specs');
+      opts.pool = poolArg;
+    } else if (arg === '--runtime') {
+      opts.runtime = true;
+    } else if (arg === '--print-effective') {
+      opts.printEffective = true;
     } else if (arg === '--live-probe') {
       opts.skipProbe = false;
     } else if (arg === '--skip-probe') {
@@ -455,9 +644,15 @@ const printHelp = () => {
   console.log(
     [
       'Usage: node scripts/switch-muscle.mjs <account>/<id>[#variant] [options]',
+      '       node scripts/switch-muscle.mjs --runtime --pool <s1>[,<s2>[,<s3>]] [options]',
+      '       node scripts/switch-muscle.mjs --print-effective',
       '',
       'Options:',
       '  --variants <v1|v2>   Pipe-separated variants including <variant>',
+      '  --runtime            Write out-of-git ~/.config/opencode/muscle-pool.json (0o600)',
+      '  --pool <s1,s2,s3>    1-3 comma-separated free MUSCLE specs (requires --runtime)',
+      '  --probe-cache <path> Local JSON { fetched_at, catalog } (<=24h old)',
+      '  --print-effective    Print active effective MUSCLE pool and exit',
       '  --probe-file <path>  Validate against local JSON probe catalog/entry',
       '  --live-probe         Run live free probe gate (default when no --probe-file)',
       '  --skip-probe         Skip probe gate (unsafe; warns before editing)',
@@ -472,17 +667,34 @@ const printHelp = () => {
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename)) {
   try {
     const cli = parseCliArgs(process.argv.slice(2));
-    if (cli.help || !cli.spec) {
+    if (cli.help) {
       printHelp();
-      process.exit(cli.help ? 0 : 1);
+      process.exit(0);
+    }
+    if (cli.printEffective) {
+      const runtimePath = resolveRuntimePoolPath(process.env);
+      const rt = loadRuntimeMusclePool(process.env);
+      const pins = resolveEffectivePool(POOL, process.env);
+      console.log(JSON.stringify({ source: rt ? 'runtime' : 'static', path: runtimePath || null, pins }));
+      process.exit(0);
+    }
+    if (!cli.spec && !cli.pool) {
+      printHelp();
+      process.exit(1);
     }
     if (cli.skipProbe) {
       console.warn('[switch-muscle] WARNING: --skip-probe used; capability probe skipped.');
     }
     const result = await switchMuscle(cli);
-    console.log(
-      `[switch-muscle] ${result.dryRun ? 'dry-run OK' : 'switched'}: ${result.pin} (variants ${result.variants}) across ${result.files.length} files`,
-    );
+    if (result.runtime) {
+      console.log(
+        `[switch-muscle] runtime ${result.dryRun ? 'dry-run OK' : 'updated'}: ${result.pins.join(', ')} -> ${result.runtimePath}`,
+      );
+    } else {
+      console.log(
+        `[switch-muscle] ${result.dryRun ? 'dry-run OK' : 'switched'}: ${result.pin} (variants ${result.variants}) across ${result.files.length} files`,
+      );
+    }
   } catch (err) {
     console.error(`[switch-muscle] ERROR: ${err instanceof Error ? err.message : String(err)}`);
     process.exit(1);

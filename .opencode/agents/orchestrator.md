@@ -256,7 +256,7 @@ never overrides it, and records one ledger row per dispatch
 (model + account + effort + thinking).
 
 Trigger: `429` / `provider-error` only (billing codes never trigger).
-On trigger: call `resolveNextFreeLink(POOL, failedId, { isDenied, isSecretLike, isCoolingDown })` — with a single link it returns `null` (no same-model-other-account hop, no next free model) → stop + escalate with the cooldown entry. Never substitute another free model; never an auto-paid fallback.
+On trigger: call `resolveNextFreeLink(POOL, failedId, { isDenied, isSecretLike, isCoolingDown })` — with a single link it returns `null` (no same-model-other-account hop, no next free model) → stop + escalate with the cooldown entry. When `~/.config/opencode/muscle-pool.json` is configured via `npm run switch:muscle -- --runtime --pool ...`, `resolveNextFreeLink(resolveEffectivePool(), failedId, ...)` hops to the next cooling-free slot (max 3) before returning `null` (stop + escalate; never auto-paid). Never substitute another free model; never an auto-paid fallback.
 `429`/`provider-error` is NEVER a task-failure stop condition. With one link it ends the free phase → stop + escalate; this no-fresh-approval scope does NOT extend to any paid/session-model step, which ALWAYS needs fresh approval.
 Stop conditions (2 no-progress loops, failure/uncertain outcome, cap) apply to task failures, never to rate-limits. Paid/session fallback (orchestrator's own model) is the ONLY step requiring explicit spend approval + ask-to-extend — and only after admission passes (see the Admission paragraph); exhaustion with no approval → stop + escalate, never auto-paid.
 
@@ -347,7 +347,7 @@ Pre-dispatch verify: check role→tier table before every dispatch; mismatch →
 <a id="large-file-thick-brief"></a>
 ### Large-file thick-brief rule (>400 LOC target)
 - For targets >400 LOC: slice to 1 target file (or 1 cohesive symbol/hunk) per implementer dispatch.
-- Include exact `path:start-end` ranges AND verbatim 10-20 line anchor snippets (gathered once via explorer/orchestrator read) so implementer spends 0 steps on recon.
+- Include exact `path:start-end` ranges AND verbatim 10-20 line anchor snippets (gathered once via `node scripts/code-outline.mjs outline|anchor` or explorer/orchestrator read) so implementer spends 0 steps on recon.
 
 <a id="zero-edit-max-steps-recovery"></a>
 ### Zero-Edit Max-Steps Recovery

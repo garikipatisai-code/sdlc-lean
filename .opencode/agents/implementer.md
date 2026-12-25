@@ -56,3 +56,5 @@ Budget-First Edit Guard:
 - (a) When brief provides `path:start-end` anchors or verbatim snippets, read ONLY those bounded ranges (`offset`/`limit`, max 2-3 reads) — never scan whole large files (>400 lines).
 - (b) Make first `edit` before consuming 40% of step budget.
 - (c) If anchors missing/stale after 3 reads, STOP and return `requires_clarification` listing exact missing `file:line` anchor instead of burning recon.
+
+Fast syntax gate: immediately after editing `.py` / `.js` / `.mjs` / `.ts` files, run a single cheap parse check (`python3 -m py_compile <file>` or `node --check <file>`) before running full test suites, so broken syntax fails in 1 step instead of burning recon.

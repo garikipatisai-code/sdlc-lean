@@ -142,8 +142,9 @@ test('installs scripts/metric-gate.mjs and scripts/experiment-ledger.mjs byte-id
   const summary = mod.installGlobal({ repo: mod.repoRoot, target });
   assert.equal(summary.metricGate, 1);
   assert.equal(summary.experimentLedger, 1);
+  assert.equal(summary.codeOutline, 1);
   const manifest = JSON.parse(fs.readFileSync(path.join(target, mod.MANIFEST), 'utf8'));
-  for (const name of ['metric-gate.mjs', 'experiment-ledger.mjs']) {
+  for (const name of ['metric-gate.mjs', 'experiment-ledger.mjs', 'code-outline.mjs']) {
     const installed = fs.readFileSync(path.join(target, 'scripts', name));
     const repoCopy = fs.readFileSync(path.join(mod.repoRoot, 'scripts', name));
     assert.ok(installed.equals(repoCopy), `${name} must be byte-identical`);

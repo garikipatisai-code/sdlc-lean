@@ -128,3 +128,63 @@ test('V2 compaction hook returns [] when the project root is unknown', async () 
   await captured['compaction'](event);
   assert.deepEqual(event.system, [], 'no cwd fallback for an unknown V2 root');
 });
+
+test('compactionContext injects experiment ledger as a separate part without inflating awareness', async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sdlc-lean-exp-compact-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const ledger = await import(pathToFileURL(path.resolve(import.meta.dirname, '../../scripts/experiment-ledger.mjs')).href);
+  for (let i = 0; i < 60; i += 1) {
+    fs.writeFileSync(path.join(tmp, `file_${String(i).padStart(3, '0')}.txt`), 'x');
+  }
+  const before = plugin.compactionContext(tmp);
+  const awBefore = before.find((p) => p.includes('Project awareness'));
+  assert.ok(awBefore, 'awareness part must exist before ledger append');
+  assert.ok(awBefore.length <= 1500, `awareness part must remain <= 1500 chars, got ${awBefore.length}`);
+
+  ledger.appendExperiment(tmp, {
+    hypothesis: 'Cache posting lists',
+    verdict: 'kept',
+    why: 'Faster cold recall',
+    metrics: { cold_recall_p95_ms: 142.3 },
+  });
+  ledger.appendExperiment(tmp, {
+    hypothesis: 'Try Bloom prefilter',
+    verdict: 'dead_end',
+    why: 'Too many false positives',
+  });
+  const parts = plugin.compactionContext(tmp);
+  const expPart = parts.find((p) => p.includes('## Experiment ledger (.sdlc/experiments.jsonl)'));
+  const awPart = parts.find((p) => p.includes('Project awareness'));
+  assert.equal(parts.length, before.length + 1, 'experiment ledger must be pushed as its own part');
+  assert.ok(expPart, 'experiment ledger must be injected');
+  assert.ok(expPart.includes('cold_recall_p95_ms=142.3'));
+  assert.ok(expPart.includes('[dead_end] Try Bloom prefilter'));
+  assert.ok(awPart, 'awareness part must still exist');
+  assert.ok(!awPart.includes('## Experiment ledger'), 'experiment ledger must not be merged into the awareness part');
+  assert.ok(awPart.length <= 1500, `awareness part must remain <= 1500 chars, got ${awPart.length}`);
+  assert.ok(expPart.length <= 1200, `experiment part must remain <= 1200 chars, got ${expPart.length}`);
+});
+
+test('compactionContext ignores symlinked experiment ledger', (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sdlc-lean-exp-sym-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'sdlc-lean-exp-out-'));
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+  const target = path.join(outside, 'experiments.jsonl');
+  fs.writeFileSync(
+    target,
+    JSON.stringify({
+      schema: 'sdlc-lean/experiment@1',
+      at: '2026-12-25T00:00:00.000Z',
+      id: 'exp-001',
+      hypothesis: 'SYMLINK-LEAK-SENTINEL',
+      verdict: 'dead_end',
+      why: 'should never be injected',
+      dead_end: true,
+    }) + '\n',
+  );
+  fs.mkdirSync(path.join(tmp, '.sdlc'), { recursive: true });
+  fs.symlinkSync(target, path.join(tmp, '.sdlc', 'experiments.jsonl'));
+  const parts = plugin.compactionContext(tmp);
+  assert.ok(!parts.some((p) => p.includes('SYMLINK-LEAK-SENTINEL')), 'symlinked ledger must never be injected');
+});

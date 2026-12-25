@@ -81,6 +81,30 @@ const loadGlobalKnowledge = (() => {
 })();
 export { loadGlobalKnowledge };
 
+// Experiment ledger loader (Phase A2 seam): same repo-only, fail-open pattern.
+const loadExperimentLedger = (() => {
+  let cached;
+  let done = false;
+  return () => {
+    if (done) return cached;
+    const req = createRequire(import.meta.url);
+    const candidates = [
+      path.resolve(__dirname, '..', '..', 'scripts', 'experiment-ledger.mjs'),
+    ];
+    for (const candidate of candidates) {
+      try {
+        cached = req(candidate);
+        done = true;
+        return cached;
+      } catch (e) {}
+    }
+    cached = null;
+    done = true;
+    return null;
+  };
+})();
+export { loadExperimentLedger };
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // Repo root (plugin lives at <repo>/.opencode/plugins/sdlc-lean.js). Used only
@@ -365,6 +389,47 @@ const _statFile = (p) => {
   }
 };
 
+// Stat-only JSON check for optional epistemic-sheaf MCP config (fail-open, zero spawns).
+const _detectEpistemicSheaf = () => {
+  const cfgBase = path.join(
+    process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'),
+    'opencode',
+  );
+  const candidates = [
+    path.join(cfgBase, 'opencode.json'),
+    path.join(cfgBase, 'mcp.json'),
+  ];
+  const O_NOFOLLOW = fs.constants.O_NOFOLLOW ?? 0;
+  for (const cfgPath of candidates) {
+    let fd;
+    try {
+      const st = fs.lstatSync(cfgPath);
+      if (st.isSymbolicLink() || !st.isFile() || st.size > 1024 * 1024) continue;
+      fd = fs.openSync(cfgPath, fs.constants.O_RDONLY | O_NOFOLLOW);
+      const fst = fs.fstatSync(fd);
+      if (!fst.isFile() || fst.size > 1024 * 1024) continue;
+      const parsed = JSON.parse(fs.readFileSync(fd, 'utf8'));
+      const mcp = parsed && typeof parsed === 'object' ? parsed.mcp : null;
+      const mcpServers = parsed && typeof parsed === 'object' ? parsed.mcpServers : null;
+      if (
+        (mcp && typeof mcp === 'object' && Object.hasOwn(mcp, 'epistemic-sheaf'))
+        || (mcpServers && typeof mcpServers === 'object' && Object.hasOwn(mcpServers, 'epistemic-sheaf'))
+      ) {
+        registerCapability('mcp:epistemic-sheaf', { name: 'mcp:epistemic-sheaf', source: cfgPath });
+        return true;
+      }
+    } catch {
+      // fail-open: skip unreadable/malformed config
+    } finally {
+      if (fd !== undefined) {
+        try { fs.closeSync(fd); } catch { /* already closed */ }
+      }
+    }
+  }
+  try { _capabilities.delete('mcp:epistemic-sheaf'); } catch { /* silent-skip */ }
+  return false;
+};
+
 export const autoDetectCapabilities = (binPath) => {
   try {
     // No argument: probe both default paths independently (V1+V2 activation).
@@ -385,7 +450,8 @@ export const autoDetectCapabilities = (binPath) => {
       } else {
         try { _capabilities.delete('mcp:notebooklm'); } catch { /* silent-skip */ }
       }
-      return geminiPresent || legacyPresent;
+      const sheafPresent = _detectEpistemicSheaf();
+      return geminiPresent || legacyPresent || sheafPresent;
     }
     if (typeof binPath !== 'string') return false;
     let p = binPath.trim();
@@ -652,6 +718,18 @@ export const compactionContext = (root) => {
     }
   } catch (e) {
     // fail-open: omit global knowledge
+  }
+  // Experiment ledger memory (fail-open, separate part — never inflates awareness part cap).
+  try {
+    const expMod = loadExperimentLedger();
+    if (expMod && typeof expMod.summarizeForContext === 'function') {
+      const expSummary = expMod.summarizeForContext(root, { maxChars: 1200 });
+      if (typeof expSummary === 'string' && expSummary.trim()) {
+        parts.push(expSummary);
+      }
+    }
+  } catch (e) {
+    // fail-open: omit experiment ledger
   }
   return parts;
 };
@@ -3585,6 +3663,61 @@ export const runCheapProbeGate = async (fetchFn = fetch, opts = {}) => {
   }
 };
 
+// --- Context-rot budget nudge (Phase A2, pure & fail-open) -----------------
+export const checkContextBudget = (input, { warnTokens = 180000, hardTokens = 240000 } = {}) => {
+  try {
+    if (!Number.isFinite(warnTokens) || !Number.isFinite(hardTokens) || warnTokens < 0 || hardTokens < warnTokens) {
+      return null;
+    }
+    let tokens = null;
+    if (typeof input === 'number') {
+      if (!Number.isFinite(input) || input < 0) return null;
+      tokens = input;
+    } else if (Array.isArray(input)) {
+      let chars = 0;
+      for (const msg of input) {
+        if (!msg) continue;
+        if (typeof msg === 'string') {
+          chars += msg.length;
+          continue;
+        }
+        if (typeof msg.content === 'string') chars += msg.content.length;
+        else if (typeof msg.text === 'string') chars += msg.text.length;
+        if (Array.isArray(msg.parts)) {
+          for (const p of msg.parts) {
+            if (p && typeof p.text === 'string') chars += p.text.length;
+            else if (typeof p === 'string') chars += p.length;
+          }
+        }
+        if (Array.isArray(msg.content)) {
+          for (const p of msg.content) {
+            if (p && typeof p.text === 'string') chars += p.text.length;
+            else if (typeof p === 'string') chars += p.length;
+          }
+        }
+      }
+      tokens = Math.ceil(chars / 4);
+    } else {
+      return null;
+    }
+    if (tokens < warnTokens) return null;
+    if (tokens >= hardTokens) {
+      return {
+        level: 'handoff',
+        tokens,
+        message: `[sdlc-lean] context budget handoff (~${tokens} tokens >= ${hardTokens}): persist .sdlc/experiments.jsonl + handoff and continue in a fresh phase session.`,
+      };
+    }
+    return {
+      level: 'warn',
+      tokens,
+      message: `[sdlc-lean] context budget warning (~${tokens} tokens >= ${warnTokens}): consider persisting .sdlc/experiments.jsonl + handoff before starting the next phase.`,
+    };
+  } catch {
+    return null;
+  }
+};
+
 /** V1 plugin (named export, OpenCode 1.x). */
 export const SdlcLeanPlugin = async ({ client, directory } = {}) => {
   return {
@@ -3705,29 +3838,54 @@ async function setup(ctx) {
             return;
           }
         }
-        if (!root || !Array.isArray(event?.system)) return;
-        const cli = resolveSpecCheck();
-        if (!cli) return;
-        const mod = await import(pathToFileURL(cli).href);
-        let gate;
-        try {
-          gate = mod.readGate(root);
-        } catch (err) {
-          event.system.push({ type: 'text', text: 'gate invalid' });
-          return;
+        if (!Array.isArray(event?.system)) return;
+        if (root) {
+          const cli = resolveSpecCheck();
+          if (cli) {
+            const mod = await import(pathToFileURL(cli).href);
+            let gate;
+            let gateReadOk = true;
+            try {
+              gate = mod.readGate(root);
+            } catch (err) {
+              event.system.push({ type: 'text', text: 'gate invalid' });
+              gateReadOk = false;
+            }
+            if (gateReadOk && gate) {
+              let valid;
+              try {
+                valid = mod.validateGate(root, gate);
+              } catch (err) {
+                event.system.push({ type: 'text', text: 'gate invalid' });
+              }
+              if (valid) {
+                event.system.push({
+                  type: 'text',
+                  text: `[sdlc-lean] active spec gate: plan ${valid.plan}; spec ${valid.spec}; ${valid.files.length} files.`,
+                });
+              }
+            }
+          }
         }
-        if (!gate) return; // no marker: no injection
-        let valid;
+        // Fail-open context-rot handoff nudge (Phase A2): never touches bootstrap.
         try {
-          valid = mod.validateGate(root, gate);
-        } catch (err) {
-          event.system.push({ type: 'text', text: 'gate invalid' });
-          return;
+          let budgetInput = null;
+          if (typeof event.tokens === 'number') {
+            budgetInput = event.tokens;
+          } else if (Array.isArray(event.messages)) {
+            budgetInput = event.messages;
+          } else if (sessionID && typeof ctx.session.context === 'function') {
+            const lookup = await ctx.session.context({ sessionID });
+            const messages = lookup?.data?.messages ?? lookup?.messages;
+            if (Array.isArray(messages)) budgetInput = messages;
+          }
+          const nudge = budgetInput !== null ? checkContextBudget(budgetInput) : null;
+          if (nudge && typeof nudge.message === 'string') {
+            event.system.push({ type: 'text', text: nudge.message });
+          }
+        } catch {
+          // fail-open: ignore context-budget lookup errors
         }
-        event.system.push({
-          type: 'text',
-          text: `[sdlc-lean] active spec gate: plan ${valid.plan}; spec ${valid.spec}; ${valid.files.length} files.`,
-        });
       } catch (err) {
         console.error('[sdlc-lean] context hook failed:', err);
       }

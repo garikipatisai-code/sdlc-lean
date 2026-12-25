@@ -51,6 +51,8 @@ const SOURCES = [
   { from: '.opencode/plugins/sdlc-lean-tui', to: 'plugins/sdlc-lean-tui', kind: 'dir', key: 'tui' },
   { from: 'scripts/spec-check.mjs', to: 'scripts/spec-check.mjs', kind: 'file', key: 'specCheck' },
   { from: 'scripts/host-evidence.mjs', to: 'scripts/host-evidence.mjs', kind: 'file', key: 'hostEvidence' },
+  { from: 'scripts/metric-gate.mjs', to: 'scripts/metric-gate.mjs', kind: 'file', key: 'metricGate' },
+  { from: 'scripts/experiment-ledger.mjs', to: 'scripts/experiment-ledger.mjs', kind: 'file', key: 'experimentLedger' },
   { from: 'scripts/research', to: 'scripts/research', kind: 'dir', key: 'research' },
   { from: 'docs/auto-envelope.template.md', to: 'docs/auto-envelope.template.md', kind: 'file', key: 'envelope', additive: true },
   { from: 'docs/AUTONOMY.md', to: 'docs/AUTONOMY.md', kind: 'file', key: 'autonomy', additive: true },
@@ -123,7 +125,7 @@ export const installGlobal = ({ repo = repoRoot, target = defaultTarget() } = {}
   const previous = readManifest(target);
   const installed = [];
   const skipped = new Set();
-  const summary = { skills: 0, agents: 0, commands: 0, plugin: 0, tui: 0, specCheck: 0, hostEvidence: 0, research: 0, envelope: 0, autonomy: 0, ledger: 0, pruned: 0 };
+  const summary = { skills: 0, agents: 0, commands: 0, plugin: 0, tui: 0, specCheck: 0, hostEvidence: 0, metricGate: 0, experimentLedger: 0, research: 0, envelope: 0, autonomy: 0, ledger: 0, pruned: 0 };
   const source = gitSource(repo);
 
   for (const src of SOURCES) {
@@ -198,7 +200,7 @@ if (isMain) {
     const commitShort = s.commit ? String(s.commit).slice(0, 12) : 'unknown';
     const dirtySuffix = s.dirty === true ? ' (dirty working tree — commit and reinstall)' : (s.dirty === false ? ' (clean)' : '');
     console.log(`  source: ${commitShort}${dirtySuffix}`);
-    console.log(`  skills ${s.skills} · agents ${s.agents} · commands ${s.commands} · plugin ${s.plugin ? 'yes' : 'no'} · tui ${s.tui} · spec-check ${s.specCheck ? 'yes' : 'no'} · host-evidence ${s.hostEvidence ? 'yes' : 'no'} · research ${s.research} · envelope ${s.envelope ? 'yes' : 'no'} · autonomy ${s.autonomy ? 'yes' : 'no'} · ledger ${s.ledger ? 'yes' : 'no'} · pruned ${s.pruned}`);
+    console.log(`  skills ${s.skills} · agents ${s.agents} · commands ${s.commands} · plugin ${s.plugin ? 'yes' : 'no'} · tui ${s.tui} · spec-check ${s.specCheck ? 'yes' : 'no'} · host-evidence ${s.hostEvidence ? 'yes' : 'no'} · metric-gate ${s.metricGate ? 'yes' : 'no'} · experiment-ledger ${s.experimentLedger ? 'yes' : 'no'} · research ${s.research} · envelope ${s.envelope ? 'yes' : 'no'} · autonomy ${s.autonomy ? 'yes' : 'no'} · ledger ${s.ledger ? 'yes' : 'no'} · pruned ${s.pruned}`);
     console.log('restart OpenCode to pick up changes');
   } catch (err) {
     console.error(`[sdlc-lean] install failed: ${err.message}`);

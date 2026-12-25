@@ -109,6 +109,10 @@ skill). One durable ledger per task/authorization:
   access can edit it. Malformed state fails closed; authenticity is out of
   scope by design.
 
+## Falsification & metric gates
+
+Follow [falsification-checklist.md](../../../docs/research/falsification-checklist.md) for 4-layer executable falsification (zero LLM trust required): freeze multi-pillar baselines via `scripts/metric-gate.mjs`, run property/symbolic/red-team probes via the read-only `verifier` subagent, and record every outcome (`kept`/`reverted`/`dead_end`/`inconclusive`) in `.sdlc/experiments.jsonl` via `scripts/experiment-ledger.mjs`.
+
 ## Clustering + discovery
 
 - Group questions with `cluster.mjs`: `clusterQuestions(questions,

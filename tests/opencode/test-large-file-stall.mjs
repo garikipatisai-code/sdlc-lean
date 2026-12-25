@@ -11,6 +11,7 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 const implementer = read('.opencode/agents/implementer.md');
 const testWriter = read('.opencode/agents/test-writer.md');
 const debuggerDoc = read('.opencode/agents/debugger.md');
+const verifierDoc = read('.opencode/agents/verifier.md');
 const explorer = read('.opencode/agents/explorer.md');
 const orchestrator = read('.opencode/agents/orchestrator.md');
 
@@ -35,6 +36,7 @@ test('agent steps budgets: implementer>=30, others>=18, exact 32/20/20/18', () =
   assert.equal(tw, 20, 'test-writer steps exact 20');
   assert.equal(dbg, 20, 'debugger steps exact 20');
   assert.equal(exp, 18, 'explorer steps exact 18');
+  assert.equal(stepsOf(verifierDoc), 20, 'verifier steps exact 20');
 });
 
 test('implementer.md: bounded-read guard present', () => {

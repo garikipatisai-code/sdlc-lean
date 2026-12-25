@@ -23,7 +23,7 @@ const BRAIN_ROLES = [
   'security-reviewer',
 ];
 
-const MUSCLE_ROLES = ['explorer (maps)', 'implementer', 'test-writer', 'debugger'];
+const MUSCLE_ROLES = ['explorer (maps)', 'implementer', 'test-writer', 'debugger', 'verifier'];
 
 const FREE_IDS = ['crouton', 'beam-free', 'hy4-flash-free', 'iceman', 'super-vl-free', 'super-vl:free', 'muse-spark', 'muse-spark-1.3', 'muse-spark-1.3-contributor'];
 

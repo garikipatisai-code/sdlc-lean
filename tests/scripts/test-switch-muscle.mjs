@@ -82,7 +82,7 @@ test('switchMuscle dry-run validates probe and leaves files untouched', async (t
   });
   assert.equal(res.dryRun, true);
   assert.equal(res.pin, 'opencode-go/hy4-flash-free#high');
-  assert.equal(res.files.length, 8);
+  assert.equal(res.files.length, 9);
   assert.equal(fs.readFileSync(path.join(tmp, '.opencode/agents/implementer.md'), 'utf8'), before);
 });
 
@@ -101,7 +101,7 @@ test('switchMuscle switches pin end-to-end in temp repo and parity tests pass wi
     verify: false,
   });
   assert.equal(res.pin, 'opencode-go/hy4-flash-free#high');
-  assert.equal(res.files.length, 8);
+  assert.equal(res.files.length, 9);
 
   // Run the decoupled parity tests inside the switched temp repo — ZERO test edits!
   const testRun = spawnSync(

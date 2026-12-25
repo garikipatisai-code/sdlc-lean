@@ -80,6 +80,7 @@ const WORKERS = [
   'implementer',
   'test-writer',
   'debugger',
+  'verifier',
   'code-reviewer',
   'security-reviewer',
 ];
@@ -104,6 +105,27 @@ test('explorer.md: V2 read-only reconnaissance (edit deny, shell ask, task/subag
   );
 });
 
+
+test('verifier.md: V2 read-only runner (edit/task/subagent/execute deny, shell allow, nested command-surface denies)', () => {
+  const { yaml } = frontmatter('.opencode/agents/verifier.md');
+  assert.equal(top(yaml, 'permission'), null, 'verifier.md: V1 singular "permission:" must not be used');
+  const permissions = section(yaml, 'permissions');
+  assert.deepEqual(
+    rules(permissions),
+    [
+      { action: 'edit', resource: '*', effect: 'deny' },
+      { action: 'shell', resource: '*', effect: 'allow' },
+      { action: 'task', resource: '*', effect: 'deny' },
+      { action: 'subagent', resource: '*', effect: 'deny' },
+      { action: 'execute', resource: '*', effect: 'deny' },
+      { action: 'rea_*', resource: '*', effect: 'deny' },
+      { action: 'bash_*', resource: '*', effect: 'deny' },
+      { action: 'tui_*', resource: '*', effect: 'deny' },
+      { action: 'playwright_*', resource: '*', effect: 'deny' },
+    ],
+    'verifier.md: permissions must deny edit/task/subagent/execute, allow shell, and trail with nested denies',
+  );
+});
 
 test('leaves (V2): task "*" and subagent "*" deny — no delegation from workers', () => {
   for (const leaf of WORKERS) {
@@ -453,7 +475,7 @@ test('Phase C T3 seam pin: tasks 1-2 intact plus hooks unwired', async () => {
 test('T2 pins: MUSCLE pinned to single free link, BRAIN + orchestrator UNPINNED', async () => {
   const plugin = await import('../../.opencode/plugins/sdlc-lean.js');
   const BRAIN = ['researcher', 'planner', 'code-reviewer', 'security-reviewer'];
-  const MUSCLE = ['explorer', 'implementer', 'test-writer', 'debugger'];
+  const MUSCLE = ['explorer', 'implementer', 'test-writer', 'debugger', 'verifier'];
   assert.equal(plugin.POOL.length, 1, 'POOL must hold exactly one free MUSCLE link');
   const [bare] = plugin.POOL;
   assert.match(bare, /^(opencode-go\/.+-(free|contributor)|console-openrouter2?\/.*:free)$/, 'POOL[0] must be a qualified opencode-go free link');
@@ -481,14 +503,14 @@ test('T2 pins: MUSCLE pinned to single free link, BRAIN + orchestrator UNPINNED'
   }
   const agentsDir = path.join(root, '.opencode', 'agents');
   // No static implementer-free-* pins remain; MUSCLE pins live only in the
-  // four MUSCLE agent frontmatter lines (explorer/implementer/test-writer/debugger).
+  // five MUSCLE agent frontmatter lines (explorer/implementer/test-writer/debugger/verifier).
   const SURVIVING_PINS = [];
   const frees = fs
     .readdirSync(agentsDir)
     .filter((f) => f.startsWith('implementer-free-') && f.endsWith('.md'))
     .sort();
   assert.deepEqual(frees, [...SURVIVING_PINS].sort(), 'no static implementer-free-* pins may remain');
-  // No static model pin outside the 4 MUSCLE agents.
+  // No static model pin outside the 5 MUSCLE agents.
   const ALLOWED_PINNED = new Set([...MUSCLE.map((a) => `${a}.md`), ...SURVIVING_PINS]);
   for (const f of fs.readdirSync(agentsDir)) {
     if (!f.endsWith('.md') || ALLOWED_PINNED.has(f)) continue;
@@ -496,7 +518,7 @@ test('T2 pins: MUSCLE pinned to single free link, BRAIN + orchestrator UNPINNED'
     const fm = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
     assert.ok(fm, `${f}: missing frontmatter`);
     for (const line of fm[1].split(/\r?\n/)) {
-      assert.ok(!/^model:/.test(line), `${f}: static model pin forbidden outside the 4 MUSCLE agents`);
+      assert.ok(!/^model:/.test(line), `${f}: static model pin forbidden outside the 5 MUSCLE agents`);
     }
   }
 });

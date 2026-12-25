@@ -156,3 +156,33 @@ test('DEFAULT_MCP_PATH resolves under homedir .local/bin', () => {
 test('normalizeMcpPath empty string returns empty string', () => {
   assert.equal(normalizeMcpPath(''), '');
 });
+
+test('autoDetectCapabilities detects optional epistemic-sheaf MCP config (fail-open, stat-only)', () => {
+  const prev = process.env.XDG_CONFIG_HOME;
+  const xdg = fs.mkdtempSync(path.join(os.tmpdir(), 'sdlc-lean-sheaf-'));
+  process.env.XDG_CONFIG_HOME = xdg;
+  try {
+    plugin.clearCapabilities();
+    plugin.autoDetectCapabilities();
+    assert.equal(plugin.hasCapability('mcp:epistemic-sheaf'), false);
+
+    const cfgDir = path.join(xdg, 'opencode');
+    fs.mkdirSync(cfgDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(cfgDir, 'opencode.json'),
+      JSON.stringify({ mcp: { 'epistemic-sheaf': { type: 'local' } } }),
+    );
+    plugin.autoDetectCapabilities();
+    assert.equal(plugin.hasCapability('mcp:epistemic-sheaf'), true);
+    assert.equal(plugin.getCapability('mcp:epistemic-sheaf').name, 'mcp:epistemic-sheaf');
+
+    // Malformed JSON fails open and clears stale registration.
+    fs.writeFileSync(path.join(cfgDir, 'opencode.json'), '{not-json');
+    plugin.autoDetectCapabilities();
+    assert.equal(plugin.hasCapability('mcp:epistemic-sheaf'), false);
+  } finally {
+    if (prev === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = prev;
+    try { fs.rmSync(xdg, { recursive: true, force: true }); } catch { /* best effort */ }
+  }
+});

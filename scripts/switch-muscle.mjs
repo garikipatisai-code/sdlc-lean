@@ -3,7 +3,7 @@
  * Single-command MUSCLE pin switcher for sdlc-lean.
  *
  * Validates `<account>/<model>#<variant>`, enforces the fail-closed cheap probe
- * gate (`cost 0/0`, `tool_call`, caps proven), atomically rewrites the 8 runtime
+ * gate (`cost 0/0`, `tool_call`, caps proven), atomically rewrites the 9 runtime
  * and agent files, and runs `npm run verify` (and optionally `npm run install:global`).
  */
 import fs from 'node:fs';
@@ -27,6 +27,7 @@ const TARGET_FILES = Object.freeze([
   '.opencode/agents/implementer.md',
   '.opencode/agents/test-writer.md',
   '.opencode/agents/debugger.md',
+  '.opencode/agents/verifier.md',
   '.opencode/agents/orchestrator.md',
 ]);
 
@@ -285,9 +286,9 @@ const rewriteOrchestrator = (text, { bareId, variant, variants, pin }, fileLabel
   );
   out = replaceChecked(
     out,
-    /(\|\s*(?:explorer \(maps\)|implementer|test-writer|debugger)\s*\|\s*MUSCLE\s*\|\s*`)[^`]+(`\s*\(single free link)/g,
+    /(\|\s*(?:explorer \(maps\)|implementer|test-writer|debugger|verifier)\s*\|\s*MUSCLE\s*\|\s*`)[^`]+(`\s*\(single free link)/g,
     `$1${pin}$2`,
-    4,
+    5,
     fileLabel,
     'Agent routing table MUSCLE rows',
   );
@@ -334,6 +335,7 @@ const REWRITERS = Object.freeze({
   '.opencode/agents/implementer.md': rewriteAgentFrontmatter,
   '.opencode/agents/test-writer.md': rewriteAgentFrontmatter,
   '.opencode/agents/debugger.md': rewriteAgentFrontmatter,
+  '.opencode/agents/verifier.md': rewriteAgentFrontmatter,
   '.opencode/agents/orchestrator.md': rewriteOrchestrator,
 });
 

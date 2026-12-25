@@ -110,6 +110,9 @@ permissions:
     resource: "debugger"
     effect: allow
   - action: task
+    resource: "verifier"
+    effect: allow
+  - action: task
     resource: "code-reviewer"
     effect: allow
   - action: task
@@ -135,6 +138,9 @@ permissions:
     effect: allow
   - action: subagent
     resource: "debugger"
+    effect: allow
+  - action: subagent
+    resource: "verifier"
     effect: allow
   - action: subagent
     resource: "code-reviewer"
@@ -191,6 +197,7 @@ Subagents:
 - `implementer` — one plan task each, TDD, with evidence.
 - `test-writer` — tests for a behavior, hermetic.
 - `debugger` — repro-first root cause, no edits; hands fix to `implementer`.
+- `verifier` — read-only tests, benchmarks, metric-gate, and falsification probes (no edits, no commits).
 - `code-reviewer` / `security-reviewer` — the critic pass before completion.
 
 Always: progress ledger first; fresh verification evidence before any
@@ -302,6 +309,7 @@ Tiers (MUSCLE model comes from the agent frontmatter; dispatch sets only account
 | implementer | MUSCLE | `opencode-go/beam-contributor#max` (single free link; 429 → stop + escalate) → BRAIN (orchestrator's own model) only after explicit spend approval | thick brief: file:line anchors, verbatim cmds, 3-5 steps, hashes |
 | test-writer | MUSCLE | `opencode-go/beam-contributor#max` (single free link; 429 → stop + escalate) → BRAIN (orchestrator's own model) only after explicit spend approval | thick brief: file:line anchors, verbatim cmds, 3-5 steps, hashes |
 | debugger | MUSCLE | `opencode-go/beam-contributor#max` (single free link; 429 → stop + escalate) → BRAIN (orchestrator's own model) only after explicit spend approval | thick brief: file:line anchors, verbatim cmds, 3-5 steps, hashes |
+| verifier | MUSCLE | `opencode-go/beam-contributor#max` (single free link; 429 → stop + escalate) → BRAIN (orchestrator's own model) only after explicit spend approval | thick brief: file:line anchors, verbatim cmds, 3-5 steps, hashes |
 
 Rule: ambiguous/complex synthesis defaults BRAIN; well-scoped execution defaults
 MUSCLE in the order above with file:line anchors + verbatim cmds + 3-5 steps +
@@ -425,17 +433,17 @@ Lean: agent file only — no skill/bootstrap impact.
 
 Direct shell is limited to these exact commands (V2 ordered allowlist; broad deny otherwise): `npm run verify`, `npm run lint`, `npm test`, `npm run eval`, `node scripts/validate-skills.mjs`, `node scripts/spec-check.mjs verify --require-active`, `node scripts/spec-check.mjs status`, `git status`, `git status --short`, `git status -s`, `git diff`, `git diff --stat`, `git diff HEAD~1 --stat`, `git branch --show-current`, `git rev-parse HEAD`, `git log --oneline -5`, `git log --oneline -n 5`, `git log --oneline -10`, `git log --oneline -20`.
 
-- Never spawn `general` via `task` or `subagent`; only the 8 named workers are allowlisted.
+- Never spawn `general` via `task` or `subagent`; only the 9 named workers are allowlisted.
 
 - No pipes, redirects, chaining, substitutions, or shell wildcard/expansion/glob/brace forms.
 - Observed-command routes (denied on purpose):
-  - focused tests (`node --test tests/...`) → dispatch `implementer`, `debugger`, or `test-writer` with a thick brief; full suite via `npm test`/`npm run verify`.
+  - focused tests (`node --test tests/...`), benchmarks, and `metric-gate` checks → dispatch `verifier` (read-only runs; keep edits and `git commit` routed to `implementer`) with a thick brief; full suite via `npm test`/`npm run verify`.
   - `spec-check close` → human or auto gate closer; use `status`/`verify` only.
   - `switch:muscle`, `opencode models`, `opencode run` → human/model-routing approval; never auto-switch or spend.
-  - `node -e`, `node --input-type=module -e`, `bash -lc`, `python3` → dispatch `debugger` (repro) or `implementer` (fix + verify) with a thick brief.
+  - `node -e`, `node --input-type=module -e`, `bash -lc`, `python3` → dispatch `verifier` (read-only probes), `debugger` (repro), or `implementer` (fix + verify) with a thick brief.
   - `gh`, network, or mutating commands → human, or an approved worker with a thick brief.
   - `ls`, `grep`, `cat`, `wc` → use `read`/`glob`/`grep` tools (read/glob/grep) or `explorer`.
   - `date`, `sha256sum` → workers write evidence timestamps; spec-check owns hashes.
-- Delegate to `implementer`, `debugger`, `test-writer`, or `explorer` with a thick brief; a blocked command is a delegation cue or a deviation, never a workaround with shell tricks or other tools.
+- Delegate to `verifier`, `implementer`, `debugger`, `test-writer`, or `explorer` with a thick brief; a blocked command is a delegation cue or a deviation, never a workaround with shell tricks or other tools.
 - Never use MCP tools or execute-nested runners (`rea`, `bash`, `tui`, `playwright` code execution) as a shell substitute.
 - Edit deny still applies; ledger/evidence writes remain a separate adjacent gap.

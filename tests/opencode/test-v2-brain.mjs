@@ -455,3 +455,51 @@ test('docs: README and USAGE name scripts/host-evidence.mjs', () => {
     assert.ok(text.includes('scripts/host-evidence.mjs'), 'docs must name the host-evidence script');
   }
 });
+
+// --- context budget nudge (Phase A2) ---------------------------------------
+test('checkContextBudget: null below 180k, warn at 180k-239k, handoff >= 240k, fail-open on hostile input', () => {
+  assert.equal(plugin.checkContextBudget(0), null);
+  assert.equal(plugin.checkContextBudget(179999), null);
+  const warn = plugin.checkContextBudget(180000);
+  assert.ok(warn && warn.level === 'warn' && warn.tokens === 180000);
+  assert.match(warn.message, /\.sdlc\/experiments\.jsonl/);
+  const warnHi = plugin.checkContextBudget(239999);
+  assert.ok(warnHi && warnHi.level === 'warn');
+  const handoff = plugin.checkContextBudget(240000);
+  assert.ok(handoff && handoff.level === 'handoff' && handoff.tokens === 240000);
+  assert.match(handoff.message, /handoff/i);
+
+  // Message array estimate (~4 chars/token).
+  assert.equal(plugin.checkContextBudget([{ parts: [{ type: 'text', text: 'a'.repeat(100) }] }]), null);
+  const fromMsgs = plugin.checkContextBudget([{ parts: [{ type: 'text', text: 'a'.repeat(180000 * 4) }] }]);
+  assert.ok(fromMsgs && fromMsgs.level === 'warn');
+
+  // Hostile inputs fail open to null.
+  for (const bad of [null, undefined, NaN, -5, '180000', {}, Infinity]) {
+    assert.equal(plugin.checkContextBudget(bad), null);
+  }
+});
+
+test('context hook: stays clean below threshold, nudges at warn/handoff, fails open on hostile input', async (t) => {
+  const root = tempRoot(t);
+  const ctx = await setup({ root });
+  const contextHook = requireHook(ctx, 'context');
+
+  const small = { sessionID: 'sess-budget-small', tokens: 50000, system: [] };
+  await contextHook(small);
+  assert.deepEqual(small.system, []);
+
+  const warn = { sessionID: 'sess-budget-warn', tokens: 190000, system: [] };
+  await contextHook(warn);
+  assert.equal(warn.system.length, 1);
+  assert.match(warn.system[0].text, /warning/i);
+
+  const handoff = { sessionID: 'sess-budget-handoff', tokens: 250000, system: [] };
+  await contextHook(handoff);
+  assert.equal(handoff.system.length, 1);
+  assert.match(handoff.system[0].text, /handoff/i);
+
+  const hostile = { sessionID: 'sess-budget-hostile', tokens: Number.NaN, system: [] };
+  await contextHook(hostile);
+  assert.deepEqual(hostile.system, []);
+});

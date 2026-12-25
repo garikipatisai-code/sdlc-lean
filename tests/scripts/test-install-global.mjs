@@ -137,6 +137,20 @@ test('installs scripts/spec-check.mjs byte-identical and tracks it in the manife
   assert.ok(manifest.files.includes(path.join('scripts', 'spec-check.mjs')));
 });
 
+test('installs scripts/metric-gate.mjs and scripts/experiment-ledger.mjs byte-identical', () => {
+  const target = mkTmp('sdlc-rd-scripts-');
+  const summary = mod.installGlobal({ repo: mod.repoRoot, target });
+  assert.equal(summary.metricGate, 1);
+  assert.equal(summary.experimentLedger, 1);
+  const manifest = JSON.parse(fs.readFileSync(path.join(target, mod.MANIFEST), 'utf8'));
+  for (const name of ['metric-gate.mjs', 'experiment-ledger.mjs']) {
+    const installed = fs.readFileSync(path.join(target, 'scripts', name));
+    const repoCopy = fs.readFileSync(path.join(mod.repoRoot, 'scripts', name));
+    assert.ok(installed.equals(repoCopy), `${name} must be byte-identical`);
+    assert.ok(manifest.files.includes(path.join('scripts', name)));
+  }
+});
+
 test('installs the TUI directory and host-evidence script and tracks them', () => {
   const target = mkTmp('sdlc-tui-');
   const repo = fakeRepo(mkTmp('sdlc-repo-'));

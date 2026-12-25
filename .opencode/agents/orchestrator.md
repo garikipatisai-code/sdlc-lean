@@ -53,6 +53,12 @@ permissions:
     resource: "git diff --stat"
     effect: allow
   - action: shell
+    resource: "git diff --name-only"
+    effect: allow
+  - action: shell
+    resource: "git diff --cached --stat"
+    effect: allow
+  - action: shell
     resource: "git diff HEAD~1 --stat"
     effect: allow
   - action: shell
@@ -278,7 +284,7 @@ Human goal/vision in the approved brief is source of truth; AI output is draft o
 
 ## Terminal command policy
 
-Allowed exact commands (no pipes/redirects/chaining/substitutions/globs): `npm run verify`, `npm run lint`, `npm test`, `npm run eval`, `node scripts/validate-skills.mjs`, `node scripts/spec-check.mjs verify --require-active`, `node scripts/spec-check.mjs status`, `git status`, `git status --short`, `git status -s`, `git diff`, `git diff --stat`, `git diff HEAD~1 --stat`, `git branch --show-current`, `git rev-parse HEAD`, `git log --oneline -5`, `git log --oneline -n 5`, `git log --oneline -10`, `git log --oneline -20`.
+Allowed exact commands (no pipes/redirects/chaining/substitutions/globs): `npm run verify`, `npm run lint`, `npm test`, `npm run eval`, `node scripts/validate-skills.mjs`, `node scripts/spec-check.mjs verify --require-active`, `node scripts/spec-check.mjs status`, `git status`, `git status --short`, `git status -s`, `git diff`, `git diff --stat`, `git diff --name-only`, `git diff --cached --stat`, `git diff HEAD~1 --stat`, `git branch --show-current`, `git rev-parse HEAD`, `git log --oneline -5`, `git log --oneline -n 5`, `git log --oneline -10`, `git log --oneline -20`.
 
 - Never spawn `general` via `task` or `subagent`; only the 9 named workers are allowlisted.
 - Never use `execute` to search for or invoke shell/edit/file tools (use `execute` only for configured domain MCP servers).

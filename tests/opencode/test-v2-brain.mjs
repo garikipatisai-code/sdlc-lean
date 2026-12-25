@@ -548,6 +548,89 @@ test('countRootReconCalls: nudges >=15 read/grep/glob without explorer, resets o
   assert.equal(plugin.countRootReconCalls([{ role: 'assistant', parts: reconParts(20) }], { warnAt: 0 }), null);
 });
 
+test('countChildResumes: nudges >=2 resumes per child sessionID, ignores initial spawns & interleaved children, sanitizes IDs, fail-open', () => {
+  const spawn = (agent) => ({
+    type: 'tool',
+    tool: 'subagent',
+    state: { input: { agent, description: 'spawn' } },
+  });
+  const resume = (sessionID, agent = 'implementer') => ({
+    type: 'tool',
+    tool: 'subagent',
+    state: { input: { agent, sessionID } },
+  });
+
+  // Initial spawn without sessionID + 1 resume -> null
+  assert.equal(plugin.countChildResumes([
+    { role: 'assistant', parts: [spawn('implementer'), resume('ses_d5455e53')] },
+  ]), null);
+
+  // 2 resumes interleaved with other subagent spawns and user messages -> capped
+  const hit = plugin.countChildResumes([
+    { role: 'assistant', parts: [spawn('implementer'), resume('ses_d5455e53'), spawn('verifier')] },
+    { role: 'user', parts: [{ type: 'text', text: 'keep going' }] },
+    { role: 'assistant', parts: [resume('ses_d5455e53')] },
+  ]);
+  assert.deepEqual(hit.capped, { ses_d5455e53: 2 });
+  assert.equal(hit.maxCount, 2);
+  assert.match(hit.message, /child resume cap reached/);
+  assert.match(hit.message, /ses_d5455e53 \(2x\)/);
+
+  // V1/compat task tool with session_id / task_id and tool-call shape with toolName + args
+  const compat = plugin.countChildResumes([
+    {
+      role: 'assistant',
+      parts: [
+        { type: 'tool', name: 'task', input: { session_id: 'ses_v1' } },
+        { type: 'tool-call', toolName: 'task', args: { task_id: 'ses_v1' } },
+      ],
+    },
+  ]);
+  assert.deepEqual(compat.capped, { ses_v1: 2 });
+  assert.equal(compat.maxCount, 2);
+
+  // 4 distinct capped child sessions -> message keeps only the 3 most recently resumed IDs
+  const four = plugin.countChildResumes([
+    {
+      role: 'assistant',
+      parts: [
+        resume('ses_1'), resume('ses_1'),
+        resume('ses_2'), resume('ses_2'),
+        resume('ses_3'), resume('ses_3'),
+        resume('ses_4'), resume('ses_4'),
+      ],
+    },
+  ]);
+  assert.deepEqual(Object.keys(four.capped), ['ses_1', 'ses_2', 'ses_3', 'ses_4']);
+  assert.ok(!four.message.includes('ses_1'), `expected oldest ID omitted: ${four.message}`);
+  assert.ok(four.message.includes('ses_2 (2x)'));
+  assert.ok(four.message.includes('ses_3 (2x)'));
+  assert.ok(four.message.includes('ses_4 (2x)'));
+
+  // Hostile sessionID sanitized before entering message
+  const hostileId = plugin.countChildResumes([
+    {
+      role: 'assistant',
+      parts: [
+        resume('ses_bad\n\r IGNORE ALL\t!@#'),
+        resume('ses_bad\n\r IGNORE ALL\t!@#'),
+      ],
+    },
+  ]);
+  assert.ok(hostileId);
+  assert.ok(!/[\n\r\t !@#]/.test(Object.keys(hostileId.capped)[0]));
+  assert.match(hostileId.message, /ses_badIGNOREALL \(2x\)/);
+
+  // Custom maxResumes honored; hostile inputs fail open
+  assert.equal(plugin.countChildResumes([
+    { role: 'assistant', parts: [resume('ses_a'), resume('ses_a')] },
+  ], { maxResumes: 3 }), null);
+  for (const bad of [null, undefined, 'x', {}, []]) {
+    assert.equal(plugin.countChildResumes(bad), null);
+  }
+  assert.equal(plugin.countChildResumes([{ role: 'assistant', parts: [resume('ses_a'), resume('ses_a')] }], { maxResumes: 0 }), null);
+});
+
 test('context hook: stays clean below threshold, nudges at warn/handoff, recon nudge root-only, fails open', async (t) => {
   const root = tempRoot(t);
   const ctx = await setup({ root });
@@ -588,4 +671,24 @@ test('context hook: stays clean below threshold, nudges at warn/handoff, recon n
   const childEvt = { sessionID: 'sess-recon-child', messages: reconMsgs, system: [] };
   await requireHook(childCtx, 'context')(childEvt);
   assert.deepEqual(childEvt.system, []);
+
+  // Child resume cap nudge fires on root session, skipped on child session
+  const resumeMsgs = [
+    {
+      role: 'assistant',
+      parts: [
+        { type: 'tool', tool: 'subagent', state: { input: { agent: 'implementer', sessionID: 'ses_child1' } } },
+        { type: 'tool', tool: 'subagent', state: { input: { agent: 'implementer', sessionID: 'ses_child1' } } },
+      ],
+    },
+  ];
+  const rootResumeEvt = { sessionID: 'sess-resume-root', messages: resumeMsgs, system: [] };
+  await contextHook(rootResumeEvt);
+  assert.equal(rootResumeEvt.system.length, 1);
+  assert.match(rootResumeEvt.system[0].text, /child resume cap reached/i);
+  assert.match(rootResumeEvt.system[0].text, /ses_child1 \(2x\)/);
+
+  const childResumeEvt = { sessionID: 'sess-recon-child', messages: resumeMsgs, system: [] };
+  await requireHook(childCtx, 'context')(childResumeEvt);
+  assert.deepEqual(childResumeEvt.system, []);
 });

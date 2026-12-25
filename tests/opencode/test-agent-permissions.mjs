@@ -167,7 +167,7 @@ test('orchestrator.md: V2 dispatches workers but never edits', () => {
   }
 });
 
-test('orchestrator.md: exact ordered shell allowlist (19 allows + 7 deny overrides)', () => {
+test('orchestrator.md: exact ordered shell allowlist (21 allows + 7 deny overrides)', () => {
   const { yaml } = frontmatter('.opencode/agents/orchestrator.md');
   const parsed = rules(section(yaml, 'permissions'));
   const shellRules = parsed.filter((r) => r.action === 'shell');
@@ -189,6 +189,8 @@ test('orchestrator.md: exact ordered shell allowlist (19 allows + 7 deny overrid
       { action: 'shell', resource: 'git log --oneline -5', effect: 'allow' },
       { action: 'shell', resource: 'git status -s', effect: 'allow' },
       { action: 'shell', resource: 'git diff --stat', effect: 'allow' },
+      { action: 'shell', resource: 'git diff --name-only', effect: 'allow' },
+      { action: 'shell', resource: 'git diff --cached --stat', effect: 'allow' },
       { action: 'shell', resource: 'git diff HEAD~1 --stat', effect: 'allow' },
       { action: 'shell', resource: 'git branch --show-current', effect: 'allow' },
       { action: 'shell', resource: 'git log --oneline -n 5', effect: 'allow' },
@@ -202,13 +204,13 @@ test('orchestrator.md: exact ordered shell allowlist (19 allows + 7 deny overrid
       { action: 'shell', resource: '*`*', effect: 'deny' },
       { action: 'shell', resource: '*$(*', effect: 'deny' },
     ],
-    'orchestrator.md: shell rules must match exact ordered allowlist (19 allows + 7 deny overrides)',
+    'orchestrator.md: shell rules must match exact ordered allowlist (21 allows + 7 deny overrides)',
   );
   assert.equal(shellRules[0]?.resource, '*', 'orchestrator.md: broad shell "*" deny must be first');
   assert.equal(shellRules[0]?.effect, 'deny', 'orchestrator.md: broad shell "*" deny must be first');
   const allowIndexes = shellRules.map((r, i) => (r.effect === 'allow' ? i : -1)).filter((i) => i >= 0);
   const denyIndexes = shellRules.map((r, i) => (r.effect === 'deny' && i > 0 ? i : -1)).filter((i) => i >= 0);
-  assert.equal(allowIndexes.length, 19, 'orchestrator.md: must have 19 shell allows');
+  assert.equal(allowIndexes.length, 21, 'orchestrator.md: must have 21 shell allows');
   assert.equal(denyIndexes.length, 7, 'orchestrator.md: must have 7 post-allow deny overrides');
   assert.ok(
     allowIndexes.at(-1) < denyIndexes[0],
@@ -287,6 +289,8 @@ test('orchestrator.md: terminal command policy names allowed commands and observ
     'git status -s',
     'git diff',
     'git diff --stat',
+    'git diff --name-only',
+    'git diff --cached --stat',
     'git diff HEAD~1 --stat',
     'git branch --show-current',
     'git rev-parse HEAD',

@@ -4085,6 +4085,22 @@ export const checkContextBudget = (input, { warnTokens = 140000, hardTokens = 20
   }
 };
 
+const _isPlainObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+const _extractToolCall = (p) => {
+  if (!p || typeof p !== 'object') return null;
+  const isTool = p.type === 'tool'
+    || p.type === 'tool-invocation'
+    || p.type === 'tool-call'
+    || (Boolean(p.tool || p.toolName || p.name) && p.state && typeof p.state === 'object');
+  if (!isTool) return null;
+  const toolName = String(p.tool ?? p.toolName ?? p.name ?? '').trim();
+  const stateInput = p.state && typeof p.state === 'object' ? p.state.input : null;
+  const toolInput = _isPlainObject(stateInput)
+    ? stateInput
+    : (_isPlainObject(p.input) ? p.input : (_isPlainObject(p.args) ? p.args : {}));
+  return { toolName, toolInput };
+};
+
 export const countRootReconCalls = (messages, { warnAt = 15 } = {}) => {
   try {
     if (!Array.isArray(messages) || !Number.isFinite(warnAt) || warnAt < 1) return null;
@@ -4103,14 +4119,9 @@ export const countRootReconCalls = (messages, { warnAt = 15 } = {}) => {
       for (const arr of [msg.parts, msg.content]) {
         if (!Array.isArray(arr)) continue;
         for (const p of arr) {
-          if (!p || typeof p !== 'object') continue;
-          const isTool = p.type === 'tool'
-            || (Boolean(p.tool || p.name) && p.state && typeof p.state === 'object');
-          if (!isTool) continue;
-          const toolName = String(p.tool ?? p.name ?? '').trim();
-          const toolInput = (p.state && typeof p.state === 'object' && p.state.input && typeof p.state.input === 'object')
-            ? p.state.input
-            : (p.input && typeof p.input === 'object' ? p.input : {});
+          const call = _extractToolCall(p);
+          if (!call) continue;
+          const { toolName, toolInput } = call;
           if ((toolName === 'subagent' || toolName === 'task')
             && (toolInput.agent === 'explorer' || toolInput.subagent_type === 'explorer')) {
             return null;
@@ -4128,6 +4139,43 @@ export const countRootReconCalls = (messages, { warnAt = 15 } = {}) => {
       };
     }
     return null;
+  } catch {
+    return null;
+  }
+};
+
+export const countChildResumes = (messages, { maxResumes = 2 } = {}) => {
+  try {
+    if (!Array.isArray(messages) || !Number.isFinite(maxResumes) || maxResumes < 1) return null;
+    const counts = new Map();
+    for (const msg of messages) {
+      if (!msg || typeof msg !== 'object') continue;
+      for (const arr of [msg.parts, msg.content]) {
+        if (!Array.isArray(arr)) continue;
+        for (const p of arr) {
+          const call = _extractToolCall(p);
+          if (!call) continue;
+          const { toolName, toolInput } = call;
+          if (toolName !== 'subagent' && toolName !== 'task') continue;
+          const rawId = toolInput.sessionID ?? toolInput.session_id ?? toolInput.task_id;
+          if (typeof rawId !== 'string') continue;
+          const safeId = rawId.trim().replace(/[^A-Za-z0-9._:-]/g, '').slice(0, 64);
+          if (!safeId) continue;
+          const next = (counts.get(safeId) || 0) + 1;
+          counts.delete(safeId);
+          counts.set(safeId, next);
+        }
+      }
+    }
+    const capped = [...counts.entries()].filter(([, n]) => n >= maxResumes);
+    if (!capped.length) return null;
+    const recent = capped.slice(-3);
+    const summary = recent.map(([id, n]) => `${id} (${n}x)`).join(', ');
+    return {
+      capped: Object.fromEntries(capped),
+      maxCount: Math.max(...capped.map(([, n]) => n)),
+      message: `[sdlc-lean] child resume cap reached (${summary}; max ${maxResumes}): do NOT resume capped child sessions again; start a fresh narrow brief or escalate to BRAIN.`,
+    };
   } catch {
     return null;
   }
@@ -4307,6 +4355,10 @@ async function setup(ctx) {
               const recon = countRootReconCalls(budgetInput);
               if (recon && typeof recon.message === 'string') {
                 event.system.push({ type: 'text', text: recon.message });
+              }
+              const resumes = countChildResumes(budgetInput);
+              if (resumes && typeof resumes.message === 'string') {
+                event.system.push({ type: 'text', text: resumes.message });
               }
             }
           }

@@ -1,7 +1,7 @@
 ---
 description: Maps unfamiliar code fast - symbols, flows, change impact - read-only codebase reconnaissance
 mode: subagent
-model: opencode-go/iceman-contributor-free
+model: opencode-go/beam-contributor#max
 steps: 18
 # MUSCLE pin — single free link; must match POOL/QUOTA_POOL/FALLBACK_TRIO
 # V1: V2 permissions are ignored; V1 behavior is not covered or claimed safe by this change.
@@ -13,6 +13,9 @@ permissions:
     resource: "*"
     effect: ask
   - action: task
+    resource: "*"
+    effect: deny
+  - action: subagent
     resource: "*"
     effect: deny
   - action: "rea_*"
@@ -29,7 +32,7 @@ permissions:
     effect: deny
 ---
 
-> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+> Core seam: shared core lives in `using-sdlc-lean` (pointer only — do not call `skill` to load it as a subagent).
 
 You are an explorer. Read-only (no edits; bash only for search/read commands like grep, git, ls).
 Given a question about the codebase, trace the real flow end to end and report:

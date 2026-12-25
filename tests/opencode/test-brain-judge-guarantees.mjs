@@ -85,6 +85,9 @@ test('reviewer frontmatter: code-reviewer edit/bash/task deny', () => {
   assert.equal(effect('edit'), 'deny', 'code-reviewer edit must be deny');
   assert.equal(effect('shell'), 'deny', 'code-reviewer shell must be deny');
   assert.equal(effect('task'), 'deny', 'code-reviewer task must be deny');
+  assert.equal(effect('subagent'), 'deny', 'code-reviewer subagent must be deny');
+  assert.equal(effect('execute'), 'deny', 'code-reviewer execute must be deny');
+  assert.match(yaml, /^steps:\s*24$/m, 'code-reviewer must cap steps at 24');
 });
 
 test('reviewer frontmatter: security-reviewer edit/bash/task deny', () => {
@@ -101,6 +104,18 @@ test('reviewer frontmatter: security-reviewer edit/bash/task deny', () => {
   assert.equal(effect('edit'), 'deny', 'security-reviewer edit must be deny');
   assert.equal(effect('shell'), 'deny', 'security-reviewer shell must be deny');
   assert.equal(effect('task'), 'deny', 'security-reviewer task must be deny');
+  assert.equal(effect('subagent'), 'deny', 'security-reviewer subagent must be deny');
+  assert.equal(effect('execute'), 'deny', 'security-reviewer execute must be deny');
+  assert.match(yaml, /^steps:\s*24$/m, 'security-reviewer must cap steps at 24');
+});
+
+test('reviewer body: round-2+ convergence cap', () => {
+  for (const agent of ['code-reviewer', 'security-reviewer']) {
+    const body = read(`.opencode/agents/${agent}.md`);
+    assert.match(body, /max 3 critic-fix rounds/i, `${agent}: missing 3-round cap`);
+    assert.match(body, /Round 2\+:.*prior findings \+ regressions only/i, `${agent}: missing round 2+ scope freeze`);
+    assert.match(body, /CRITICAL.*HIGH.*block/i, `${agent}: missing severity gate`);
+  }
 });
 
 test('reviewer body: no commands no fixes', () => {

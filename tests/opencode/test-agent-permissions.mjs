@@ -84,7 +84,7 @@ const WORKERS = [
   'security-reviewer',
 ];
 
-test('explorer.md: V2 read-only reconnaissance (edit deny, shell ask, task deny, nested command-surface denies)', () => {
+test('explorer.md: V2 read-only reconnaissance (edit deny, shell ask, task/subagent deny, nested command-surface denies)', () => {
   const { yaml } = frontmatter('.opencode/agents/explorer.md');
   assert.equal(top(yaml, 'permission'), null, 'explorer.md: V1 singular "permission:" must not be used');
   const permissions = section(yaml, 'permissions');
@@ -94,24 +94,29 @@ test('explorer.md: V2 read-only reconnaissance (edit deny, shell ask, task deny,
       { action: 'edit', resource: '*', effect: 'deny' },
       { action: 'shell', resource: '*', effect: 'ask' },
       { action: 'task', resource: '*', effect: 'deny' },
+      { action: 'subagent', resource: '*', effect: 'deny' },
       { action: 'rea_*', resource: '*', effect: 'deny' },
       { action: 'bash_*', resource: '*', effect: 'deny' },
       { action: 'tui_*', resource: '*', effect: 'deny' },
       { action: 'playwright_*', resource: '*', effect: 'deny' },
     ],
-    'explorer.md: permissions must be edit "*" deny, shell "*" ask, task "*" deny, then rea_*/bash_*/tui_*/playwright_* denies',
+    'explorer.md: permissions must be edit "*" deny, shell "*" ask, task/subagent "*" deny, then rea_*/bash_*/tui_*/playwright_* denies',
   );
 });
 
 
-test('leaves (V2): task "*" deny — no delegation from workers', () => {
-  for (const leaf of ['implementer', 'explorer', 'planner', 'researcher', 'code-reviewer', 'security-reviewer']) {
+test('leaves (V2): task "*" and subagent "*" deny — no delegation from workers', () => {
+  for (const leaf of WORKERS) {
     const { yaml } = frontmatter(`.opencode/agents/${leaf}.md`);
     assert.equal(top(yaml, 'permission'), null, `${leaf}.md: V1 singular "permission:" must not be used`);
     const permissions = section(yaml, 'permissions');
-    const taskRule = rules(permissions).find((r) => r.action === 'task' && r.resource === '*');
+    const parsed = rules(permissions);
+    const taskRule = parsed.find((r) => r.action === 'task' && r.resource === '*');
     assert.ok(taskRule, `${leaf}.md: permissions must include a task "*" rule`);
     assert.equal(taskRule.effect, 'deny', `${leaf}.md: permissions task "*" must be deny`);
+    const subagentRule = parsed.find((r) => r.action === 'subagent' && r.resource === '*');
+    assert.ok(subagentRule, `${leaf}.md: permissions must include a subagent "*" rule`);
+    assert.equal(subagentRule.effect, 'deny', `${leaf}.md: permissions subagent "*" must be deny`);
   }
 });
 
@@ -123,16 +128,20 @@ test('orchestrator.md: V2 dispatches workers but never edits', () => {
   const editRule = parsed.find((r) => r.action === 'edit' && r.resource === '*');
   assert.ok(editRule, 'orchestrator.md: permissions must include an edit "*" rule');
   assert.equal(editRule.effect, 'deny', 'orchestrator.md: permission.edit must be deny');
-  const taskDeny = parsed.find((r) => r.action === 'task' && r.resource === '*');
-  assert.ok(taskDeny, 'orchestrator.md: permissions must include a task "*" rule');
-  assert.equal(taskDeny.effect, 'deny', 'orchestrator.md: permissions task "*" must stay deny');
-  const missing = WORKERS.filter(
-    (worker) => !parsed.some((r) => r.action === 'task' && r.resource === worker && r.effect === 'allow'),
-  );
-  assert.deepEqual(missing, [], `orchestrator.md: permissions task must still allow ${missing.join(', ')}`);
+  for (const action of ['task', 'subagent']) {
+    const denyRule = parsed.find((r) => r.action === action && r.resource === '*');
+    assert.ok(denyRule, `orchestrator.md: permissions must include a ${action} "*" rule`);
+    assert.equal(denyRule.effect, 'deny', `orchestrator.md: permissions ${action} "*" must stay deny`);
+    const missing = WORKERS.filter(
+      (worker) => !parsed.some((r) => r.action === action && r.resource === worker && r.effect === 'allow'),
+    );
+    assert.deepEqual(missing, [], `orchestrator.md: permissions ${action} must still allow ${missing.join(', ')}`);
+    const extras = parsed.filter((r) => r.action === action && r.effect === 'allow' && !WORKERS.includes(r.resource));
+    assert.deepEqual(extras, [], `orchestrator.md: permissions ${action} must not allow non-listed agents`);
+  }
 });
 
-test('orchestrator.md: exact ordered shell allowlist (12 allows + 7 deny overrides)', () => {
+test('orchestrator.md: exact ordered shell allowlist (19 allows + 7 deny overrides)', () => {
   const { yaml } = frontmatter('.opencode/agents/orchestrator.md');
   const parsed = rules(section(yaml, 'permissions'));
   const shellRules = parsed.filter((r) => r.action === 'shell');
@@ -152,6 +161,13 @@ test('orchestrator.md: exact ordered shell allowlist (12 allows + 7 deny overrid
       { action: 'shell', resource: 'git diff', effect: 'allow' },
       { action: 'shell', resource: 'git rev-parse HEAD', effect: 'allow' },
       { action: 'shell', resource: 'git log --oneline -5', effect: 'allow' },
+      { action: 'shell', resource: 'git status -s', effect: 'allow' },
+      { action: 'shell', resource: 'git diff --stat', effect: 'allow' },
+      { action: 'shell', resource: 'git diff HEAD~1 --stat', effect: 'allow' },
+      { action: 'shell', resource: 'git branch --show-current', effect: 'allow' },
+      { action: 'shell', resource: 'git log --oneline -n 5', effect: 'allow' },
+      { action: 'shell', resource: 'git log --oneline -10', effect: 'allow' },
+      { action: 'shell', resource: 'git log --oneline -20', effect: 'allow' },
       { action: 'shell', resource: '*>*', effect: 'deny' },
       { action: 'shell', resource: '*<*', effect: 'deny' },
       { action: 'shell', resource: '*;*', effect: 'deny' },
@@ -160,13 +176,13 @@ test('orchestrator.md: exact ordered shell allowlist (12 allows + 7 deny overrid
       { action: 'shell', resource: '*`*', effect: 'deny' },
       { action: 'shell', resource: '*$(*', effect: 'deny' },
     ],
-    'orchestrator.md: shell rules must match exact ordered allowlist (12 allows + 7 deny overrides)',
+    'orchestrator.md: shell rules must match exact ordered allowlist (19 allows + 7 deny overrides)',
   );
   assert.equal(shellRules[0]?.resource, '*', 'orchestrator.md: broad shell "*" deny must be first');
   assert.equal(shellRules[0]?.effect, 'deny', 'orchestrator.md: broad shell "*" deny must be first');
   const allowIndexes = shellRules.map((r, i) => (r.effect === 'allow' ? i : -1)).filter((i) => i >= 0);
   const denyIndexes = shellRules.map((r, i) => (r.effect === 'deny' && i > 0 ? i : -1)).filter((i) => i >= 0);
-  assert.equal(allowIndexes.length, 12, 'orchestrator.md: must have 12 shell allows');
+  assert.equal(allowIndexes.length, 19, 'orchestrator.md: must have 19 shell allows');
   assert.equal(denyIndexes.length, 7, 'orchestrator.md: must have 7 post-allow deny overrides');
   assert.ok(
     allowIndexes.at(-1) < denyIndexes[0],
@@ -242,12 +258,20 @@ test('orchestrator.md: terminal command policy names allowed commands and observ
     'node scripts/spec-check.mjs status',
     'git status',
     'git status --short',
+    'git status -s',
     'git diff',
+    'git diff --stat',
+    'git diff HEAD~1 --stat',
+    'git branch --show-current',
     'git rev-parse HEAD',
     'git log --oneline -5',
+    'git log --oneline -n 5',
+    'git log --oneline -10',
+    'git log --oneline -20',
   ]) {
     assert.ok(section.includes(cmd), `orchestrator.md: terminal command policy missing allowed command: ${cmd}`);
   }
+  assert.match(section, /Never spawn `general`/, 'orchestrator.md: terminal command policy must forbid general');
   assert.ok(!section.includes('node --test tests/*'), 'orchestrator.md: terminal command policy must not include node --test tests/*');
 });
 
@@ -316,12 +340,13 @@ test('test-writer.md: V2 test-only edit scope', () => {
       { action: 'edit', resource: 'tests/**', effect: 'allow' },
       { action: 'shell', resource: '*', effect: 'ask' },
       { action: 'task', resource: '*', effect: 'deny' },
+      { action: 'subagent', resource: '*', effect: 'deny' },
       { action: 'rea_*', resource: '*', effect: 'deny' },
       { action: 'bash_*', resource: '*', effect: 'deny' },
       { action: 'tui_*', resource: '*', effect: 'deny' },
       { action: 'playwright_*', resource: '*', effect: 'deny' },
     ],
-    'test-writer.md: permissions must be edit "*" deny, then edit "tests/**" allow, then shell "*" ask, then task "*" deny, then rea_*/bash_*/tui_*/playwright_* denies',
+    'test-writer.md: permissions must be edit "*" deny, then edit "tests/**" allow, then shell "*" ask, then task/subagent "*" deny, then rea_*/bash_*/tui_*/playwright_* denies',
   );
   assert.match(
     text,
@@ -474,4 +499,24 @@ test('T2 pins: MUSCLE pinned to single free link, BRAIN + orchestrator UNPINNED'
       assert.ok(!/^model:/.test(line), `${f}: static model pin forbidden outside the 4 MUSCLE agents`);
     }
   }
+});
+
+test('audit hardening: V1_MAPPING never recommends general; worker headers avoid redundant skill load; implementer bans shell writes; orchestrator caps resumes and critic rounds', async () => {
+  const plugin = await import('../../.opencode/plugins/sdlc-lean.js');
+  assert.doesNotMatch(plugin.V1_MAPPING, /subagent_type:\s*"general"|agent:\s*"general"/, 'V1_MAPPING must not recommend general');
+  assert.match(plugin.V1_MAPPING, /never `general`/i, 'V1_MAPPING must warn against general');
+
+  for (const worker of WORKERS) {
+    const text = read(`.opencode/agents/${worker}.md`);
+    assert.match(text, /do not call `skill` to load it/i, `${worker}.md: Core seam header must prevent redundant using-sdlc-lean skill load`);
+  }
+
+  const impl = read('.opencode/agents/implementer.md');
+  assert.match(impl, /No shell file-writes/i, 'implementer.md must forbid shell file-writes');
+  assert.match(impl, /sed -i/i, 'implementer.md must name sed -i');
+
+  const orch = read('.opencode/agents/orchestrator.md');
+  assert.match(orch, /Resume cap:\s*max 2/i, 'orchestrator.md must cap child session resumes at 2');
+  assert.match(orch, /Convergence cap \(max 3 critic-fix rounds/i, 'orchestrator.md must cap critic-fix rounds at 3');
+  assert.match(orch, /Round 2\+:/i, 'orchestrator.md must scope round 2+ reviews');
 });

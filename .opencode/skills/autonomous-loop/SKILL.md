@@ -109,6 +109,7 @@ state the constraint, never claim background execution without a mechanism.
 | Rule | Action |
 |---|---|
 | Criteria met, fresh evidence | critic pass → completion report |
+| Critic-fix loop hits round 3 still red | round 2+ checks prior findings + regressions only (`CRITICAL`/`HIGH` block; `MEDIUM`/`LOW` → debt); escalate with findings |
 | Failure or uncertain dispatch outcome | stop: reconcile evidence; retry only with explicit narrow approval |
 | 2 consecutive no-progress loops | change strategy (different approach), not the same fix again |
 | Budget exhausted | **give up honestly**: state, evidence, exact remaining work, next step |
@@ -137,10 +138,7 @@ state the constraint, never claim background execution without a mechanism.
   closed and a further phase needs its own approval record.
 - Default after failure or uncertain completion: **stop**. Reconcile evidence
   before recovery; retry only under explicit narrow approval.
-- Handoff carries: task/phase identity + authorization, verified work and
-  artifact identities, exact next action, absolute deadline, limits and usage,
-  in-flight actions, deviations/stop reason, allowed vs forbidden actions.
-  Keep secrets out; a summary never replaces ledger reconciliation.
+- Handoff carries: task/phase identity + authorization, verified work and artifact identities, exact next action, absolute deadline, limits and usage, in-flight actions, deviations/stop reason, allowed vs forbidden actions. Keep secrets out; a summary never replaces ledger reconciliation.
 - Deterministic helpers (`scripts/research/phase.mjs`, via
   `research-protocol`): `createLedger` → `openPhase` → `evaluateLaunch` /
   `recordCheckpoint` → `resumePhase` / `closePhase`, plus `planRetry`,

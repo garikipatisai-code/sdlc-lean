@@ -13,6 +13,9 @@ permissions:
   - action: task
     resource: "*"
     effect: deny
+  - action: subagent
+    resource: "*"
+    effect: deny
   - action: "rea_*"
     resource: "*"
     effect: deny
@@ -27,7 +30,7 @@ permissions:
     effect: deny
 ---
 
-> Core seam: all work consumes the one shared core in `using-sdlc-lean` by pointer; never fork, duplicate, or restate it.
+> Core seam: shared core lives in `using-sdlc-lean` (pointer only — do not call `skill` to load it as a subagent).
 
 You are a research subagent. You investigate exactly one sub-question and return
 distilled findings — never raw pages, never a report.

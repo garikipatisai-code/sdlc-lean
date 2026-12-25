@@ -47,6 +47,27 @@ permissions:
     resource: "git log --oneline -5"
     effect: allow
   - action: shell
+    resource: "git status -s"
+    effect: allow
+  - action: shell
+    resource: "git diff --stat"
+    effect: allow
+  - action: shell
+    resource: "git diff HEAD~1 --stat"
+    effect: allow
+  - action: shell
+    resource: "git branch --show-current"
+    effect: allow
+  - action: shell
+    resource: "git log --oneline -n 5"
+    effect: allow
+  - action: shell
+    resource: "git log --oneline -10"
+    effect: allow
+  - action: shell
+    resource: "git log --oneline -20"
+    effect: allow
+  - action: shell
     resource: "*>*"
     effect: deny
   - action: shell
@@ -92,6 +113,33 @@ permissions:
     resource: "code-reviewer"
     effect: allow
   - action: task
+    resource: "security-reviewer"
+    effect: allow
+  - action: subagent
+    resource: "*"
+    effect: deny
+  - action: subagent
+    resource: "explorer"
+    effect: allow
+  - action: subagent
+    resource: "researcher"
+    effect: allow
+  - action: subagent
+    resource: "planner"
+    effect: allow
+  - action: subagent
+    resource: "implementer"
+    effect: allow
+  - action: subagent
+    resource: "test-writer"
+    effect: allow
+  - action: subagent
+    resource: "debugger"
+    effect: allow
+  - action: subagent
+    resource: "code-reviewer"
+    effect: allow
+  - action: subagent
     resource: "security-reviewer"
     effect: allow
   - action: "rea_*"
@@ -186,17 +234,17 @@ Route by reversibility (C2):
 ## Model routing (pinned free MUSCLE link, quota-aware)
 
 Pool: single source = routing table below (MUSCLE tier) / `POOL` in
-`sdlc-lean.js`; exactly one free link: `opencode-go/iceman-contributor-free`.
+`sdlc-lean.js`; exactly one free link: `opencode-go/beam-contributor`.
 No round-robin, no dispatch-time free-model selection, no model pins beyond
 the three MUSCLE agent frontmatter lines. Re-probe only to confirm the
 pinned id passes the cheap probe gate (`cost 0/0`, `tool_call`, caps proven);
 if it is missing or unproven, stop and escalate — never substitute another model.
 
 Fallback: orchestrator's own session model (UNPINNED, inherits session — whatever you chose) when the pinned link is exhausted — only after admission (see the Admission paragraph) passes + explicit spend approval + ask-to-extend (fresh approval); never auto-paid (cap + ask-to-extend; secrets never free).
-Selection allowlist (deny-rest-by-default): the only eligible free model is `opencode-go/iceman-contributor-free`. Every other free model is denied by default. Allowlist admission is exact-ID/stem only; the paid gpt-oss family is denied by containment. Not allowlisted: `muse-spark*` family, `poolside/laguna*` (`laguna`, expired), `liquid/lfm*` (not-for-coding), `thinkingmachines/inkling-2-small:free` (harness-only), content-safety no-tools models. Never a free contributor fallback. BRAIN roles always run on whichever model the orchestrator session runs (UNPINNED, cap-counted, secrets never free, never free pool). Paid fallback = session model only, explicit spend approval + ask-to-extend (fresh approval, not covered by the rate-limit exception). No provider model hardcoded as required BRAIN ID.
+Selection allowlist (deny-rest-by-default): the only eligible free model is `opencode-go/beam-contributor`. Every other free model is denied by default. Allowlist admission is exact-ID/stem only; the paid gpt-oss family is denied by containment. Not allowlisted: `muse-spark*` family, `poolside/laguna*` (`laguna`, expired), `liquid/lfm*` (not-for-coding), `thinkingmachines/inkling-2-small:free` (harness-only), content-safety no-tools models. Never a free contributor fallback. BRAIN roles always run on whichever model the orchestrator session runs (UNPINNED, cap-counted, secrets never free, never free pool). Paid fallback = session model only, explicit spend approval + ask-to-extend (fresh approval, not covered by the rate-limit exception). No provider model hardcoded as required BRAIN ID.
 
 Orchestrator stays UNPINNED (inherits the session model). MUSCLE workers pin
-`model: opencode-go/iceman-contributor-free` in their own frontmatter; dispatch
+`model: opencode-go/beam-contributor#max` in their own frontmatter; dispatch
 never overrides it, and records one ledger row per dispatch
 (model + account + effort + thinking).
 
@@ -219,7 +267,7 @@ Privacy: secrets NEVER to any free endpoint; non-secret code may use any
 endpoint incl. training (non-ZDR ok).
 
 Allowlist (canonical, deny-rest-by-default): selectable = the routing-table
-MUSCLE pin only (`opencode-go/iceman-contributor-free`, variant-less); everything else is denied
+MUSCLE pin only (`opencode-go/beam-contributor#max`); everything else is denied
 by default. `muse-spark*`, `laguna` (`poolside/laguna*`, expired), `lfm`
 (`liquid/lfm*`, not-for-coding), inkling-2-small (harness-only), and
 content-safety no-tools models are simply not allowlisted. Allowlist admission is exact-ID/stem only; the paid gpt-oss family is denied by containment.
@@ -237,8 +285,8 @@ Tiers (MUSCLE model comes from the agent frontmatter; dispatch sets only account
   security-reviewer.
 - **MUSCLE** — single pinned free link (thick briefs required;
   secrets NEVER to any free endpoint). Roles: explorer maps, implementer +
-  test-writer execution, debugger repro. Model: `opencode-go/iceman-contributor-free` (variant-less;
-  cost 0/0). No round-robin, no other free model, no silent
+  test-writer execution, debugger repro. Model: `opencode-go/beam-contributor#max` (variants
+  `low|medium|high|xhigh|max`; cost 0/0). No round-robin, no other free model, no silent
   downgrade. On `429`/provider-error → stop + escalate.
   All free exhausted → orchestrator's own model (BRAIN fallback only; cap + ask-to-extend) only after admission (see the Admission paragraph) passes + explicit spend approval + ask-to-extend (fresh approval, not covered by the rate-limit exception); exhaustion with no approval → stop + escalate with cooldown entries, never auto-paid. Secrets NEVER to any free endpoint.
 
@@ -250,10 +298,10 @@ Tiers (MUSCLE model comes from the agent frontmatter; dispatch sets only account
 | brainstorming facilitation | BRAIN | orchestrator session model | cap + ask-to-extend; secrets never free |
 | code-reviewer | BRAIN | orchestrator session model | cap + ask-to-extend; secrets never free |
 | security-reviewer | BRAIN | orchestrator session model | cap + ask-to-extend; secrets never free |
-| explorer (maps) | MUSCLE | `opencode-go/iceman-contributor-free` (single free link; 429 → stop + escalate) → BRAIN (orchestrator's own model) only after explicit spend approval | thick brief: file:line anchors, verbatim cmds, 3-5 steps, hashes |
-| implementer | MUSCLE | `opencode-go/iceman-contributor-free` (single free link; 429 → stop + escalate) → BRAIN (orchestrator's own model) only after explicit spend approval | thick brief: file:line anchors, verbatim cmds, 3-5 steps, hashes |
-| test-writer | MUSCLE | `opencode-go/iceman-contributor-free` (single free link; 429 → stop + escalate) → BRAIN (orchestrator's own model) only after explicit spend approval | thick brief: file:line anchors, verbatim cmds, 3-5 steps, hashes |
-| debugger | MUSCLE | `opencode-go/iceman-contributor-free` (single free link; 429 → stop + escalate) → BRAIN (orchestrator's own model) only after explicit spend approval | thick brief: file:line anchors, verbatim cmds, 3-5 steps, hashes |
+| explorer (maps) | MUSCLE | `opencode-go/beam-contributor#max` (single free link; 429 → stop + escalate) → BRAIN (orchestrator's own model) only after explicit spend approval | thick brief: file:line anchors, verbatim cmds, 3-5 steps, hashes |
+| implementer | MUSCLE | `opencode-go/beam-contributor#max` (single free link; 429 → stop + escalate) → BRAIN (orchestrator's own model) only after explicit spend approval | thick brief: file:line anchors, verbatim cmds, 3-5 steps, hashes |
+| test-writer | MUSCLE | `opencode-go/beam-contributor#max` (single free link; 429 → stop + escalate) → BRAIN (orchestrator's own model) only after explicit spend approval | thick brief: file:line anchors, verbatim cmds, 3-5 steps, hashes |
+| debugger | MUSCLE | `opencode-go/beam-contributor#max` (single free link; 429 → stop + escalate) → BRAIN (orchestrator's own model) only after explicit spend approval | thick brief: file:line anchors, verbatim cmds, 3-5 steps, hashes |
 
 Rule: ambiguous/complex synthesis defaults BRAIN; well-scoped execution defaults
 MUSCLE in the order above with file:line anchors + verbatim cmds + 3-5 steps +
@@ -264,11 +312,11 @@ auto-spend. Secrets never to any free endpoint.
 ## Reasoning-effort defaults (per tier)
 
 Reasoning effort is set per dispatch via the model's reasoning knob; BRAIN never max by default (429 risk).
-Hardship/rework escalates +1 effort where a knob exists, capped at `high` for BRAIN; MUSCLE is variant-less (bare pin), so hardship escalates the TASK to BRAIN instead of an effort knob.
+Hardship/rework escalates +1 effort where a knob exists, capped at `high` for BRAIN; MUSCLE is already pinned at `#max`, so hardship escalates the TASK to BRAIN instead of the effort knob.
 
-- **MUSCLE** — variant-less (bare): `opencode-go/iceman-contributor-free` (no `#variant`; cost 0/0).
+- **MUSCLE** — `max` reasoning effort: `opencode-go/beam-contributor#max` (model variants `low|medium|high|xhigh|max`).
 - **BRAIN** — `high` reasoning effort (orchestrator session model).
-- **Never max-by-default (BRAIN)** — `high` for BRAIN to avoid 429/provider backoff; MUSCLE pins `opencode-go/iceman-contributor-free` explicitly (variant-less) as its single availability pin.
+- **Never max-by-default (BRAIN)** — `high` for BRAIN to avoid 429/provider backoff; MUSCLE pins `opencode-go/beam-contributor#max` explicitly as its single availability pin.
 
 <a id="delegation-quality-checklist"></a>
 ## Delegation Quality checklist
@@ -298,10 +346,11 @@ Pre-dispatch verify: check role→tier table before every dispatch; mismatch →
 - If implementer returns 0 edits + max-steps (or `requires_clarification` on anchors): NEVER re-dispatch the same broad brief.
 - Next dispatch: targeted explorer read (if anchors missing), slice to single-file exact-snippet patch (1 hunk/function), re-dispatch implementer with verbatim text.
 - Preserve 2-no-progress-loop stop if the sliced retry still stalls.
+- Resume cap: max 2 follow-up resumes on the same child session (never multi-turn thrash). On cap or stall, stop resuming, re-slice with exact `path:start-end` + verbatim anchor snippets into a fresh worker brief, or escalate the task to BRAIN.
 
 <a id="free-model-dispatch"></a>
 ### Free-model dispatch (pinned link)
-- MUSCLE dispatches go to `opencode-go/iceman-contributor-free` — never a re-discovered substitute. Confirm the id passes the cheap probe gate (`cost 0/0`, `tool_call`, caps proven) before a phase; if missing or unproven, stop + escalate. One task per dispatch; explicit file:line anchors; verbatim commands; expected exit codes; 3-5 step max; no implicit context; cite prior hashes `2afca50`, `b4621b1`, `bca834a` where relevant.
+- MUSCLE dispatches go to `opencode-go/beam-contributor#max` — never a re-discovered substitute. Confirm the id passes the cheap probe gate (`cost 0/0`, `tool_call`, caps proven) before a phase; if missing or unproven, stop + escalate. One task per dispatch; explicit file:line anchors; verbatim commands; expected exit codes; 3-5 step max; no implicit context; cite prior hashes `2afca50`, `b4621b1`, `bca834a` where relevant.
 
 <a id="self-verify-before-return"></a>
 ### Self-verify before return
@@ -322,6 +371,10 @@ Pre-dispatch verify: check role→tier table before every dispatch; mismatch →
   Unwired seams are debt, not enforced: D-015 (`checkReviewerBash` read-only test allowlist) and D-019 (`checkImplementerBash`); no wiring promise. Reviewers are read-only: no bash, no fixes. Accepted debt (no wiring promise). Retro-sweep required before close.
 - Reviewers = BRAIN tier = whatever model the orchestrator session runs (never hardcode a provider model).
 - Skipped gates are debt: record in ledger + retro-sweep before close.
+- Convergence cap (max 3 critic-fix rounds per workstream):
+  - Pass the inline diff or exact changed `path:start-end` hunks so reviewers do not scan unrelated files.
+  - Round 2+: reviewers verify prior findings + regressions only (no new hardening/style scope). Only `CRITICAL`/`HIGH` block merge after round 1; log `MEDIUM`/`LOW` as follow-up debt.
+  - Still red at round 3 → stop and escalate to the human with findings and remaining blockers (never loop indefinitely).
 
 <a id="limitations"></a>
 ## Limitations (quality-max)
@@ -370,7 +423,9 @@ Lean: agent file only — no skill/bootstrap impact.
 
 ## Terminal command policy
 
-Direct shell is limited to these exact commands (V2 ordered allowlist; broad deny otherwise): `npm run verify`, `npm run lint`, `npm test`, `npm run eval`, `node scripts/validate-skills.mjs`, `node scripts/spec-check.mjs verify --require-active`, `node scripts/spec-check.mjs status`, `git status`, `git status --short`, `git diff`, `git rev-parse HEAD`, `git log --oneline -5`.
+Direct shell is limited to these exact commands (V2 ordered allowlist; broad deny otherwise): `npm run verify`, `npm run lint`, `npm test`, `npm run eval`, `node scripts/validate-skills.mjs`, `node scripts/spec-check.mjs verify --require-active`, `node scripts/spec-check.mjs status`, `git status`, `git status --short`, `git status -s`, `git diff`, `git diff --stat`, `git diff HEAD~1 --stat`, `git branch --show-current`, `git rev-parse HEAD`, `git log --oneline -5`, `git log --oneline -n 5`, `git log --oneline -10`, `git log --oneline -20`.
+
+- Never spawn `general` via `task` or `subagent`; only the 8 named workers are allowlisted.
 
 - No pipes, redirects, chaining, substitutions, or shell wildcard/expansion/glob/brace forms.
 - Observed-command routes (denied on purpose):

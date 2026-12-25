@@ -3184,11 +3184,13 @@ export const resolveRuntimePoolPath = (env = process.env) => {
   }
 };
 
-export const loadRuntimeMusclePool = (env = process.env) => {
+export const loadRuntimeMusclePool = (env = process.env, explicitPath) => {
   let fd;
   try {
-    const poolPath = resolveRuntimePoolPath(env);
-    if (!poolPath) return null;
+    const poolPath = typeof explicitPath === 'string' && explicitPath.trim() !== ''
+      ? explicitPath.trim()
+      : resolveRuntimePoolPath(env);
+    if (!poolPath || !path.isAbsolute(poolPath)) return null;
     const lst = fs.lstatSync(poolPath);
     if (lst.isSymbolicLink() || !lst.isFile() || lst.size > RUNTIME_POOL_MAX_BYTES) return null;
     const O_NOFOLLOW = fs.constants.O_NOFOLLOW ?? 0;

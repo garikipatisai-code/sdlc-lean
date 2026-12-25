@@ -326,6 +326,30 @@ test('global-installed plugin loads sibling scripts/experiment-ledger.mjs and in
   assert.ok(parts.some((p) => p.includes('Global compaction sentinel')), 'global compactionContext must inject experiment ledger');
 });
 
+test('installGlobal preserves active runtime muscle-pool.json pin across reinstalls', (t) => {
+  const target = mkTmp('sdlc-rt-preserve-');
+  t.after(() => fs.rmSync(target, { recursive: true, force: true }));
+  fs.writeFileSync(
+    path.join(target, 'muscle-pool.json'),
+    JSON.stringify({
+      schema: 'sdlc-lean/muscle-pool@1',
+      updated_at: '2026-12-25T05:00:00.000Z',
+      active_index: 1,
+      slots: [
+        { id: 'opencode-go/beam-contributor', variant: 'max', variants: 'low|medium|high|xhigh|max', probe_ok: true },
+        { id: 'opencode-go/iceman-contributor-free', variant: '', variants: '', probe_ok: true },
+      ],
+    }, null, 2) + '\n',
+    { mode: 0o600 },
+  );
+  const summary = mod.installGlobal({ repo: mod.repoRoot, target });
+  assert.equal(summary.runtimePin, 'opencode-go/iceman-contributor-free');
+  for (const file of ['explorer.md', 'implementer.md', 'test-writer.md', 'debugger.md', 'verifier.md']) {
+    const text = fs.readFileSync(path.join(target, 'agents', file), 'utf8');
+    assert.match(text, /^model: opencode-go\/iceman-contributor-free$/m, `${file} must keep active runtime pin`);
+  }
+});
+
 test('global-installed rotate-muscle.mjs resolves sibling plugin and rotates installed agents', async (t) => {
   const xdg = mkTmp('sdlc-rot-global-');
   const target = path.join(xdg, 'opencode');

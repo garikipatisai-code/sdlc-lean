@@ -17,6 +17,8 @@ import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { spawnSync } from 'node:child_process';
+import { syncInstalledMuscleAgents } from './rotate-muscle.mjs';
+import { loadRuntimeMusclePool } from '../.opencode/plugins/sdlc-lean.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const repoRoot = path.resolve(__dirname, '..');
@@ -184,6 +186,27 @@ export const installGlobal = ({ repo = repoRoot, target = defaultTarget() } = {}
     }
   }
 
+  // Preserve an active out-of-git runtime MUSCLE pool override across reinstalls.
+  try {
+    const poolPath = path.join(target, 'muscle-pool.json');
+    const st = fs.lstatSync(poolPath);
+    if (!st.isSymbolicLink() && st.isFile()) {
+      const rt = loadRuntimeMusclePool(process.env, poolPath);
+      if (rt && Array.isArray(rt.pins) && rt.pins.length >= 1) {
+        const idx = Number.isInteger(rt.active_index) && rt.active_index >= 0 && rt.active_index < rt.pins.length ? rt.active_index : 0;
+        const activePin = rt.pins[idx];
+        if (activePin) {
+          syncInstalledMuscleAgents(target, activePin);
+          summary.runtimePin = activePin;
+        }
+      }
+    }
+  } catch (err) {
+    if (!err || err.code !== 'ENOENT') {
+      // fail-open: preserve install if runtime pool is missing or unreadable
+    }
+  }
+
   writeManifest(target, installed, source);
   summary.commit = source.commit;
   summary.dirty = source.dirty;
@@ -202,7 +225,8 @@ if (isMain) {
     const commitShort = s.commit ? String(s.commit).slice(0, 12) : 'unknown';
     const dirtySuffix = s.dirty === true ? ' (dirty working tree — commit and reinstall)' : (s.dirty === false ? ' (clean)' : '');
     console.log(`  source: ${commitShort}${dirtySuffix}`);
-    console.log(`  skills ${s.skills} · agents ${s.agents} · commands ${s.commands} · plugin ${s.plugin ? 'yes' : 'no'} · tui ${s.tui} · spec-check ${s.specCheck ? 'yes' : 'no'} · host-evidence ${s.hostEvidence ? 'yes' : 'no'} · metric-gate ${s.metricGate ? 'yes' : 'no'} · experiment-ledger ${s.experimentLedger ? 'yes' : 'no'} · code-outline ${s.codeOutline ? 'yes' : 'no'} · rotate-muscle ${s.rotateMuscle ? 'yes' : 'no'} · research ${s.research} · envelope ${s.envelope ? 'yes' : 'no'} · autonomy ${s.autonomy ? 'yes' : 'no'} · ledger ${s.ledger ? 'yes' : 'no'} · pruned ${s.pruned}`);
+    const pinSuffix = s.runtimePin ? ` · runtime-pin ${s.runtimePin}` : '';
+    console.log(`  skills ${s.skills} · agents ${s.agents} · commands ${s.commands} · plugin ${s.plugin ? 'yes' : 'no'} · tui ${s.tui} · spec-check ${s.specCheck ? 'yes' : 'no'} · host-evidence ${s.hostEvidence ? 'yes' : 'no'} · metric-gate ${s.metricGate ? 'yes' : 'no'} · experiment-ledger ${s.experimentLedger ? 'yes' : 'no'} · code-outline ${s.codeOutline ? 'yes' : 'no'} · rotate-muscle ${s.rotateMuscle ? 'yes' : 'no'} · research ${s.research} · envelope ${s.envelope ? 'yes' : 'no'} · autonomy ${s.autonomy ? 'yes' : 'no'} · ledger ${s.ledger ? 'yes' : 'no'} · pruned ${s.pruned}${pinSuffix}`);
     console.log('restart OpenCode to pick up changes');
   } catch (err) {
     console.error(`[sdlc-lean] install failed: ${err.message}`);

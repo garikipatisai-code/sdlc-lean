@@ -159,12 +159,13 @@ const scanLineBraces = (line, state, lang) => {
   return { clean, opens, closes };
 };
 
-const findBraceEnd = (lines, startIdx, lang) => {
+const findBraceEnd = (lines, startIdx, lang, startCol = 0) => {
   const state = { blockComment: false, stringQuote: null };
   let depth = 0;
   let sawOpen = false;
   for (let i = startIdx; i < lines.length; i += 1) {
-    const { opens, closes } = scanLineBraces(lines[i], state, lang);
+    const seg = i === startIdx && startCol > 0 ? lines[i].slice(startCol) : lines[i];
+    const { opens, closes } = scanLineBraces(seg, state, lang);
     if (opens > 0) sawOpen = true;
     depth += opens - closes;
     if (sawOpen && depth <= 0) return i + 1;
@@ -297,6 +298,42 @@ const parseJsTs = (lines) => {
       const varFnMatch = trimmed.match(/^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][A-Za-z0-9_$]*)\s*=>/)
         || trimmed.match(/^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*(?:async\s+)?function\b/);
 
+      // Detect multiline destructured arrow functions (e.g., `export const fn = async ({\n ...\n}) => {`).
+      let multiVarFn = null;
+      if (!varFnMatch) {
+        const mlStart = trimmed.match(/^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*(?:async\s*)?\(/);
+        if (mlStart) {
+          const lookState = { blockComment: false, stringQuote: null };
+          let parenDepth = 0;
+          const limit = Math.min(lines.length, i + 16);
+          for (let j = i; j < limit; j += 1) {
+            const { clean: lookClean } = scanLineBraces(lines[j], lookState, 'js');
+            const segStart = j === i ? lookClean.indexOf('(') : 0;
+            for (let k = Math.max(0, segStart); k < lookClean.length; k += 1) {
+              const ch = lookClean[k];
+              if (ch === '(') parenDepth += 1;
+              else if (ch === ')') {
+                parenDepth -= 1;
+                if (parenDepth === 0) {
+                  const afterParen = lookClean.slice(k + 1);
+                  const arrowRel = afterParen.match(/^\s*=>/);
+                  if (arrowRel) {
+                    const arrowEndCol = lines[j].indexOf('=>', Math.max(0, k + 1));
+                    multiVarFn = {
+                      name: mlStart[1],
+                      arrowLineIdx: j,
+                      startCol: arrowEndCol >= 0 ? arrowEndCol + 2 : 0,
+                    };
+                  }
+                  break;
+                }
+              }
+            }
+            if (multiVarFn || parenDepth <= 0) break;
+          }
+        }
+      }
+
       const activeClass = classStack.length > 0 ? classStack[classStack.length - 1] : null;
       const inClassBody = activeClass && depthBefore === activeClass.depth + 1;
       const methodMatch = inClassBody
@@ -332,6 +369,16 @@ const parseJsTs = (lines) => {
         symbols.push({
           kind: 'function',
           symbol: varFnMatch[1],
+          startLine: i + 1,
+          endLine,
+          loc: endLine - i,
+          signature: raw.trim().slice(0, 120),
+        });
+      } else if (multiVarFn) {
+        const endLine = findBraceEnd(lines, multiVarFn.arrowLineIdx, 'js', multiVarFn.startCol);
+        symbols.push({
+          kind: 'function',
+          symbol: multiVarFn.name,
           startLine: i + 1,
           endLine,
           loc: endLine - i,

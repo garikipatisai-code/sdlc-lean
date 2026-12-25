@@ -151,3 +151,26 @@ test('code-outline CLI defaults --root to process.cwd() when omitted', (t) => {
   const parsed = JSON.parse(r.stdout);
   assert.deepEqual(parsed.map((s) => s.symbol), ['greet']);
 });
+
+test('code-outline detects multiline destructured JS/ESM arrow functions', (t) => {
+  const tmp = mkTmp(t);
+  fs.writeFileSync(
+    path.join(tmp, 'multi.mjs'),
+    [
+      'export const multi = async ({',
+      '  a = 1,',
+      '  b = 2,',
+      '}) => {',
+      '  return a + b;',
+      '};',
+      'export const after = () => 42;',
+    ].join('\n'),
+  );
+  const out = JSON.parse(runCli(['outline', 'multi.mjs', '--json', '--root', tmp]).stdout);
+  assert.deepEqual(out.map((s) => s.symbol), ['multi', 'after']);
+  assert.equal(out[0].startLine, 1);
+  assert.equal(out[0].endLine, 6);
+  const anc = runCli(['anchor', 'multi.mjs', '--symbol', 'multi', '--root', tmp]);
+  assert.equal(anc.status, 0, anc.stderr);
+  assert.match(anc.stdout, /export const multi = async/);
+});

@@ -481,9 +481,10 @@ export const autoDetectCapabilities = (binPath) => {
       }
       const sheafPresent = _detectMcpConfig('epistemic-sheaf', 'mcp:epistemic-sheaf');
       const serenaPresent = _detectMcpConfig('serena', 'mcp:serena');
+      const context7Present = _detectMcpConfig('context7', 'mcp:context7');
       const sgPresent = _detectPathCli('sg', 'cli:ast-grep');
       const ctagsPresent = _detectPathCli('ctags', 'cli:ctags');
-      return geminiPresent || legacyPresent || sheafPresent || serenaPresent || sgPresent || ctagsPresent;
+      return geminiPresent || legacyPresent || sheafPresent || serenaPresent || context7Present || sgPresent || ctagsPresent;
     }
     if (typeof binPath !== 'string') return false;
     let p = binPath.trim();
@@ -3793,6 +3794,125 @@ export const runCheapProbeGate = async (fetchFn = fetch, opts = {}) => {
   } catch {
     return failProbe('probe-error');
   }
+};
+
+// --- Cross-family milestone spot-critic (Phase C2, zero auto-spend) --------
+export const CRITIC_OVERRIDE_SCHEMA = 'sdlc-lean/critic-override@1';
+export const CRITIC_OVERRIDE_MAX_BYTES = 4096;
+const _VALID_FAMILIES = new Set(['deepseek', 'claude', 'gemini', 'gpt', 'qwen', 'glm', 'llama', 'other']);
+const _VALID_CRITIC_GATES = new Set(['spec', 'release']);
+
+export const detectModelFamily = (modelId) => {
+  try {
+    const s = String(modelId ?? '').toLowerCase();
+    if (!s) return 'other';
+    if (s.includes('deepseek')) return 'deepseek';
+    if (s.includes('claude')) return 'claude';
+    if (s.includes('gemini')) return 'gemini';
+    if (s.includes('gpt') || /(?:^|\/|\b)o[134](?:\b|[-_#])/.test(s)) return 'gpt';
+    if (s.includes('qwen')) return 'qwen';
+    if (s.includes('glm')) return 'glm';
+    if (s.includes('llama')) return 'llama';
+    return 'other';
+  } catch {
+    return 'other';
+  }
+};
+
+export const loadCriticOverride = (env = process.env) => {
+  let fd;
+  try {
+    const e = env && typeof env === 'object' ? env : process.env;
+    const xdg = typeof e.XDG_CONFIG_HOME === 'string' ? e.XDG_CONFIG_HOME.trim() : '';
+    let cfgPath = '';
+    if (xdg !== '') {
+      if (!path.isAbsolute(xdg)) return null;
+      cfgPath = path.join(xdg, 'opencode', 'critic-override.json');
+    } else {
+      const home = typeof e.HOME === 'string' && e.HOME.trim() !== '' ? e.HOME.trim() : os.homedir();
+      if (!path.isAbsolute(home)) return null;
+      cfgPath = path.join(home, '.config', 'opencode', 'critic-override.json');
+    }
+    const lst = fs.lstatSync(cfgPath);
+    if (lst.isSymbolicLink() || !lst.isFile() || lst.size > CRITIC_OVERRIDE_MAX_BYTES) return null;
+    const O_NOFOLLOW = fs.constants.O_NOFOLLOW ?? 0;
+    fd = fs.openSync(cfgPath, fs.constants.O_RDONLY | O_NOFOLLOW);
+    const fst = fs.fstatSync(fd);
+    if (!fst.isFile() || fst.size > CRITIC_OVERRIDE_MAX_BYTES) return null;
+    const parsed = JSON.parse(fs.readFileSync(fd, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    if (parsed.schema !== CRITIC_OVERRIDE_SCHEMA) return null;
+    if (typeof parsed.model !== 'string' || parsed.model.trim() === '' || isSecretLike(parsed.model)) return null;
+    if (
+      typeof parsed.approved_spend_cap_usd !== 'number'
+      || !Number.isFinite(parsed.approved_spend_cap_usd)
+      || !(parsed.approved_spend_cap_usd > 0)
+    ) {
+      return null;
+    }
+    if (
+      !Array.isArray(parsed.gates)
+      || parsed.gates.length < 1
+      || !parsed.gates.every((g) => typeof g === 'string' && _VALID_CRITIC_GATES.has(g))
+    ) {
+      return null;
+    }
+    const family = parsed.family !== undefined ? String(parsed.family).toLowerCase() : detectModelFamily(parsed.model);
+    if (!_VALID_FAMILIES.has(family)) return null;
+    return {
+      schema: CRITIC_OVERRIDE_SCHEMA,
+      model: parsed.model.trim(),
+      family,
+      approved_spend_cap_usd: parsed.approved_spend_cap_usd,
+      gates: [...new Set(parsed.gates)],
+    };
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch { /* already closed */ }
+    }
+  }
+};
+
+export const checkCrossFamilyCritic = (brainModelId, criticConfig, gate = 'spec') => {
+  const brainFamily = detectModelFamily(brainModelId);
+  if (
+    !criticConfig
+    || typeof criticConfig !== 'object'
+    || !Array.isArray(criticConfig.gates)
+    || !criticConfig.gates.includes(gate)
+    || typeof criticConfig.model !== 'string'
+    || criticConfig.model.trim() === ''
+    || !(typeof criticConfig.approved_spend_cap_usd === 'number' && Number.isFinite(criticConfig.approved_spend_cap_usd) && criticConfig.approved_spend_cap_usd > 0)
+  ) {
+    return {
+      status: 'unconfigured-skip',
+      brainFamily,
+      criticFamily: null,
+      model: null,
+      debtNote: 'Cross-family critic unconfigured; same-family residual accepted.',
+    };
+  }
+  const criticFamily = criticConfig.family && _VALID_FAMILIES.has(criticConfig.family)
+    ? criticConfig.family
+    : detectModelFamily(criticConfig.model);
+  if (brainFamily === criticFamily || (brainFamily === 'other' && criticFamily === 'other')) {
+    return {
+      status: 'same-family-warning',
+      brainFamily,
+      criticFamily,
+      model: criticConfig.model.trim(),
+      debtNote: `Cross-family critic shares model family (${brainFamily}); correlated blind spots remain.`,
+    };
+  }
+  return {
+    status: 'ok',
+    brainFamily,
+    criticFamily,
+    model: criticConfig.model.trim(),
+    spendCapUsd: criticConfig.approved_spend_cap_usd,
+  };
 };
 
 // --- Context-rot budget nudge (Phase A2, pure & fail-open) -----------------

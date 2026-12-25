@@ -135,3 +135,8 @@ test('Delegation Quality has Pre-dispatch verify line', () => {
   const dq = doc.slice(doc.indexOf('## Delegation Quality checklist'));
   assert.ok(dq.includes('Pre-dispatch verify: check role→tier table before every dispatch; mismatch → stop + correct model, record ledger row (model+account).'));
 });
+
+test('orchestrator.md stays <= 16384 bytes', () => {
+  const bytes = Buffer.byteLength(doc, 'utf8');
+  assert.ok(bytes <= 16384, `orchestrator.md is ${bytes} bytes (max 16384)`);
+});

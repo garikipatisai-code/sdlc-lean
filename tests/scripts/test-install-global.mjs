@@ -114,14 +114,14 @@ test('defaultTarget honors XDG_CONFIG_HOME', () => {
 test('installs scripts/research byte-identical and tracks it in the manifest', () => {
   const target = mkTmp('sdlc-research-');
   const summary = mod.installGlobal({ repo: mod.repoRoot, target });
-  assert.equal(summary.research, 3);
-  for (const f of ['protocol.mjs', 'cluster.mjs', 'phase.mjs']) {
+  assert.equal(summary.research, 4);
+  for (const f of ['protocol.mjs', 'cluster.mjs', 'phase.mjs', 'lit-search.mjs']) {
     const installed = fs.readFileSync(path.join(target, 'scripts', 'research', f));
     const repoCopy = fs.readFileSync(path.join(mod.repoRoot, 'scripts', 'research', f));
     assert.ok(installed.equals(repoCopy), `${f} must be byte-identical`);
   }
   const manifest = JSON.parse(fs.readFileSync(path.join(target, mod.MANIFEST), 'utf8'));
-  for (const f of ['protocol.mjs', 'cluster.mjs', 'phase.mjs']) {
+  for (const f of ['protocol.mjs', 'cluster.mjs', 'phase.mjs', 'lit-search.mjs']) {
     assert.ok(manifest.files.includes(path.join('scripts', 'research', f)));
   }
 });

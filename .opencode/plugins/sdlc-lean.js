@@ -4157,6 +4157,19 @@ const _partChars = (p) => {
   return total;
 };
 
+const _maxReportedTokens = (messages) => {
+  if (!Array.isArray(messages)) return 0;
+  let maxReported = 0;
+  for (const msg of messages) {
+    if (!msg || typeof msg !== 'object') continue;
+    for (const tok of [msg.tokens, msg.info?.tokens, msg.metadata?.tokens]) {
+      const size = _reportedTokenSize(tok);
+      if (size > maxReported) maxReported = size;
+    }
+  }
+  return maxReported;
+};
+
 export const checkContextBudget = (input, { warnTokens = 140000, hardTokens = 200000 } = {}) => {
   try {
     if (!Number.isFinite(warnTokens) || !Number.isFinite(hardTokens) || warnTokens < 0 || hardTokens < warnTokens) {
@@ -4167,14 +4180,7 @@ export const checkContextBudget = (input, { warnTokens = 140000, hardTokens = 20
       if (!Number.isFinite(input) || input < 0) return null;
       tokens = input;
     } else if (Array.isArray(input)) {
-      let maxReported = 0;
-      for (const msg of input) {
-        if (!msg || typeof msg !== 'object') continue;
-        for (const tok of [msg.tokens, msg.info?.tokens, msg.metadata?.tokens]) {
-          const size = _reportedTokenSize(tok);
-          if (size > maxReported) maxReported = size;
-        }
-      }
+      const maxReported = _maxReportedTokens(input);
       if (maxReported > 0) {
         tokens = maxReported;
       } else {
@@ -4204,13 +4210,13 @@ export const checkContextBudget = (input, { warnTokens = 140000, hardTokens = 20
       return {
         level: 'handoff',
         tokens,
-        message: `[sdlc-lean] context budget handoff (~${tokens} tokens >= ${hardTokens}): persist .sdlc/experiments.jsonl + handoff and continue in a fresh phase session.`,
+        message: `[sdlc-lean] context budget handoff (>=${hardTokens} tokens): persist .sdlc/experiments.jsonl + handoff and continue in a fresh phase session.`,
       };
     }
     return {
       level: 'warn',
       tokens,
-      message: `[sdlc-lean] context budget warning (~${tokens} tokens >= ${warnTokens}): consider persisting .sdlc/experiments.jsonl + handoff before starting the next phase.`,
+      message: `[sdlc-lean] context budget warning (>=${warnTokens} tokens): consider persisting .sdlc/experiments.jsonl + handoff before starting the next phase.`,
     };
   } catch {
     return null;
@@ -4277,7 +4283,7 @@ export const countRootReconCalls = (messages, { warnAt = 15 } = {}) => {
     if (count >= warnAt) {
       return {
         count,
-        message: `[sdlc-lean] root recon high (${count} read/grep/glob calls without explorer): delegate file mapping and anchors to explorer using ~/.config/opencode/scripts/code-outline.mjs to protect BRAIN context.`,
+        message: `[sdlc-lean] root recon high (>=${warnAt} read/grep/glob calls without explorer): delegate file mapping and anchors to explorer using ~/.config/opencode/scripts/code-outline.mjs to protect BRAIN context.`,
       };
     }
     return null;
@@ -4290,6 +4296,7 @@ export const countChildResumes = (messages, { maxResumes = 2 } = {}) => {
   try {
     if (!Array.isArray(messages) || !Number.isFinite(maxResumes) || maxResumes < 1) return null;
     const counts = new Map();
+    const cappedOrder = [];
     for (const msg of messages) {
       if (!msg || typeof msg !== 'object') continue;
       for (const arr of [msg.parts, msg.content]) {
@@ -4304,18 +4311,18 @@ export const countChildResumes = (messages, { maxResumes = 2 } = {}) => {
           const safeId = rawId.trim().replace(/[^A-Za-z0-9._:-]/g, '').slice(0, 64);
           if (!safeId) continue;
           const next = (counts.get(safeId) || 0) + 1;
-          counts.delete(safeId);
           counts.set(safeId, next);
+          if (next === maxResumes) cappedOrder.push(safeId);
         }
       }
     }
-    const capped = [...counts.entries()].filter(([, n]) => n >= maxResumes);
-    if (!capped.length) return null;
-    const recent = capped.slice(-3);
-    const summary = recent.map(([id, n]) => `${id} (${n}x)`).join(', ');
+    const cappedEntries = cappedOrder.map((id) => [id, counts.get(id)]);
+    if (!cappedEntries.length) return null;
+    const recentIds = cappedOrder.slice(-3).sort();
+    const summary = recentIds.join(', ');
     return {
-      capped: Object.fromEntries(capped),
-      maxCount: Math.max(...capped.map(([, n]) => n)),
+      capped: Object.fromEntries(cappedEntries),
+      maxCount: Math.max(...cappedEntries.map(([, n]) => n)),
       message: `[sdlc-lean] child resume cap reached (${summary}; max ${maxResumes}): do NOT resume capped child sessions again; start a fresh narrow brief or escalate to BRAIN.`,
     };
   } catch {
@@ -4474,31 +4481,40 @@ async function setup(ctx) {
         }
         // Fail-open context-rot handoff nudge (Phase A2): never touches bootstrap.
         try {
-          let budgetInput = null;
-          if (typeof event.tokens === 'number') {
-            budgetInput = event.tokens;
-          } else if (Array.isArray(event.messages)) {
-            budgetInput = event.messages;
-          } else if (sessionID && typeof ctx.session.context === 'function') {
-            const lookup = await ctx.session.context({ sessionID });
-            const messages = _extractContextMessages(lookup);
-            if (Array.isArray(messages)) budgetInput = messages;
+          const eventMsgs = Array.isArray(event.messages) ? event.messages : null;
+          let contextMsgs = null;
+          if (typeof event.tokens !== 'number'
+            && sessionID
+            && typeof ctx.session.context === 'function'
+            && (!eventMsgs || _maxReportedTokens(eventMsgs) === 0)) {
+            try {
+              const lookup = await ctx.session.context({ sessionID });
+              contextMsgs = _extractContextMessages(lookup);
+            } catch {
+              // fail-open: fall back to eventMsgs
+            }
           }
+          const budgetInput = typeof event.tokens === 'number'
+            ? event.tokens
+            : (contextMsgs && _maxReportedTokens(contextMsgs) > 0
+              ? contextMsgs
+              : (eventMsgs ?? contextMsgs));
           const nudge = budgetInput !== null ? checkContextBudget(budgetInput) : null;
           if (nudge && typeof nudge.message === 'string') {
             event.system.push({ type: 'text', text: nudge.message });
           }
-          if (Array.isArray(budgetInput)) {
+          const toolMsgs = (eventMsgs && eventMsgs.length > 0) ? eventMsgs : contextMsgs;
+          if (Array.isArray(toolMsgs)) {
             let isChild = false;
             if (sessionID && typeof ctx.session.get === 'function') {
               isChild = await isChildSession((id) => ctx.session.get({ sessionID: id }), sessionID);
             }
             if (!isChild) {
-              const recon = countRootReconCalls(budgetInput);
+              const recon = countRootReconCalls(toolMsgs);
               if (recon && typeof recon.message === 'string') {
                 event.system.push({ type: 'text', text: recon.message });
               }
-              const resumes = countChildResumes(budgetInput);
+              const resumes = countChildResumes(toolMsgs);
               if (resumes && typeof resumes.message === 'string') {
                 event.system.push({ type: 'text', text: resumes.message });
               }

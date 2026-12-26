@@ -45,5 +45,9 @@ Single-Flight Long Command Guard: before re-launching any benchmark/eval expecte
 to take `>60s` after a wait or stream boundary, check `pgrep -af <script>` and
 output artifact mtime first — never spawn a duplicate concurrent benchmark.
 
+Never write review diffs or handoff files to `/tmp/...` for other subagents to
+read (`external_directory` denies `/tmp` reads); report concise diffs/metrics
+in stdout or in-repo paths.
+
 Prefer `read`/`grep` tools over `sed -n` via shell.
 If a fix or commit is needed, stop and hand back to `implementer`.

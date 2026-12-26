@@ -574,7 +574,7 @@ test('countChildResumes: nudges >=2 resumes per child sessionID, ignores initial
   assert.deepEqual(hit.capped, { ses_d5455e53: 2 });
   assert.equal(hit.maxCount, 2);
   assert.match(hit.message, /child resume cap reached/);
-  assert.match(hit.message, /ses_d5455e53 \(2x\)/);
+  assert.match(hit.message, /ses_d5455e53; max 2/);
 
   // V1/compat task tool with session_id / task_id and tool-call shape with toolName + args
   const compat = plugin.countChildResumes([
@@ -603,9 +603,7 @@ test('countChildResumes: nudges >=2 resumes per child sessionID, ignores initial
   ]);
   assert.deepEqual(Object.keys(four.capped), ['ses_1', 'ses_2', 'ses_3', 'ses_4']);
   assert.ok(!four.message.includes('ses_1'), `expected oldest ID omitted: ${four.message}`);
-  assert.ok(four.message.includes('ses_2 (2x)'));
-  assert.ok(four.message.includes('ses_3 (2x)'));
-  assert.ok(four.message.includes('ses_4 (2x)'));
+  assert.ok(four.message.includes('ses_2, ses_3, ses_4'), `expected sorted recent IDs: ${four.message}`);
 
   // Hostile sessionID sanitized before entering message
   const hostileId = plugin.countChildResumes([
@@ -619,7 +617,7 @@ test('countChildResumes: nudges >=2 resumes per child sessionID, ignores initial
   ]);
   assert.ok(hostileId);
   assert.ok(!/[\n\r\t !@#]/.test(Object.keys(hostileId.capped)[0]));
-  assert.match(hostileId.message, /ses_badIGNOREALL \(2x\)/);
+  assert.match(hostileId.message, /ses_badIGNOREALL; max 2/);
 
   // Custom maxResumes honored; hostile inputs fail open
   assert.equal(plugin.countChildResumes([
@@ -686,7 +684,7 @@ test('context hook: stays clean below threshold, nudges at warn/handoff, recon n
   await contextHook(rootResumeEvt);
   assert.equal(rootResumeEvt.system.length, 1);
   assert.match(rootResumeEvt.system[0].text, /child resume cap reached/i);
-  assert.match(rootResumeEvt.system[0].text, /ses_child1 \(2x\)/);
+  assert.match(rootResumeEvt.system[0].text, /ses_child1; max 2/);
 
   const childResumeEvt = { sessionID: 'sess-recon-child', messages: resumeMsgs, system: [] };
   await requireHook(childCtx, 'context')(childResumeEvt);
@@ -749,4 +747,80 @@ test('countRootReconCalls: resets window on Session.Message.Info type:user', () 
     { type: 'assistant', parts: reconParts(2) },
   ];
   assert.equal(plugin.countRootReconCalls(msgs), null);
+});
+
+// --- KV-cache prefix stability (Phase F) -----------------------------------
+test('KV-cache prefix stability: context nudges stay byte-identical across growing turns and repeated resumes', () => {
+  const warnLo = plugin.checkContextBudget(141000);
+  const warnHi = plugin.checkContextBudget(195000);
+  assert.equal(warnLo.tokens, 141000);
+  assert.equal(warnHi.tokens, 195000);
+  assert.equal(warnLo.message, warnHi.message);
+
+  const hardLo = plugin.checkContextBudget(201000);
+  const hardHi = plugin.checkContextBudget(339000);
+  assert.equal(hardLo.tokens, 201000);
+  assert.equal(hardHi.tokens, 339000);
+  assert.equal(hardLo.message, hardHi.message);
+
+  const reconParts = (n) => Array.from({ length: n }, () => ({
+    type: 'tool',
+    name: 'read',
+    state: { input: { path: 'src/a.js' } },
+  }));
+  const recon15 = plugin.countRootReconCalls([{ type: 'user', text: 'go' }, { type: 'assistant', parts: reconParts(15) }]);
+  const recon50 = plugin.countRootReconCalls([{ type: 'user', text: 'go' }, { type: 'assistant', parts: reconParts(50) }]);
+  assert.equal(recon15.count, 15);
+  assert.equal(recon50.count, 50);
+  assert.equal(recon15.message, recon50.message);
+
+  const resume = (sessionID) => ({
+    type: 'tool',
+    tool: 'subagent',
+    state: { input: { agent: 'implementer', sessionID } },
+  });
+  const firstCap = plugin.countChildResumes([
+    { type: 'assistant', parts: [resume('ses_b'), resume('ses_b'), resume('ses_a'), resume('ses_a')] },
+  ]);
+  const laterResumes = plugin.countChildResumes([
+    {
+      type: 'assistant',
+      parts: [
+        resume('ses_b'), resume('ses_b'),
+        resume('ses_a'), resume('ses_a'),
+        resume('ses_a'), resume('ses_b'),
+        resume('ses_a'), resume('ses_a'),
+        resume('ses_a'),
+      ],
+    },
+  ]);
+  assert.equal(firstCap.message, laterResumes.message);
+  assert.deepEqual(laterResumes.capped, { ses_b: 3, ses_a: 6 });
+  assert.equal(laterResumes.maxCount, 6);
+  assert.match(firstCap.message, /ses_a, ses_b; max 2/);
+});
+
+test('context hook: prefers ctx.session.context reported tokens when event.messages lacks tokens (OpenCode 2.6.7)', async (t) => {
+  const root = tempRoot(t);
+  let reportedInput = 205000;
+  const ctx = await setup({
+    root,
+    sessionContext: async () => [{ type: 'assistant', tokens: { input: reportedInput, output: 100 } }],
+  });
+  const contextHook = requireHook(ctx, 'context');
+
+  const eventMsgs = [
+    { role: 'user', content: 'hi' },
+    { role: 'assistant', content: [{ type: 'text', text: 'short' }] },
+  ];
+  const first = { sessionID: 'sess-v267-evt', messages: eventMsgs, system: [] };
+  await contextHook(first);
+  assert.equal(first.system.length, 1);
+  assert.match(first.system[0].text, /handoff/i);
+
+  reportedInput = 290000;
+  const second = { sessionID: 'sess-v267-evt', messages: eventMsgs, system: [] };
+  await contextHook(second);
+  assert.equal(second.system.length, 1);
+  assert.equal(second.system[0].text, first.system[0].text);
 });

@@ -43,7 +43,8 @@ allowlist. Propose the command and wait for explicit approval when in doubt.
 
 No shell file-writes: modify source or test files ONLY with `edit`/`write`
 tools (pass `path`, not `filePath`) — never `python3 -c`/heredocs, `sed -i`, `cat >`, or `tee` to patch
-files, so diff hygiene and spec-gate checks hold. For read-only verification or
+files, so diff hygiene and spec-gate checks hold. Prefer `read`/`grep`/`glob` tools with repo-relative paths
+over shell `sed`/`cat`/`grep`, and write scratch scripts only under `/tmp`. For read-only verification or
 `git commit` dispatches, stay minimal with zero unrelated edits.
 
 Budget-First Edit Guard:

@@ -192,7 +192,7 @@ Pool (`POOL` in `sdlc-lean.js`): exactly one free link: `opencode-go/beam-contri
 Allowlist (deny-rest-by-default): the only eligible free model is `opencode-go/beam-contributor` (exact-ID/stem only; paid `gpt-oss` denied; `muse-spark*`, `poolside/laguna*`, `liquid/lfm*`, `thinkingmachines/inkling-2-small:free`, and no-tools safety models excluded). Selectable = MUSCLE pin only (`opencode-go/beam-contributor#max`). Orchestrator stays UNPINNED; MUSCLE workers pin
 `model: opencode-go/beam-contributor#max` in frontmatter (never overridden on dispatch; 1 ledger row: model + account + effort + thinking).
 
-Failover (`429` / `provider-error` only; never task-failure stop): call `resolveNextFreeLink(POOL, failedId, ...)` — single link returns `null` → stop + escalate. With `~/.config/opencode/muscle-pool.json` (`npm run switch:muscle -- --runtime --pool ...`), `resolveNextFreeLink(resolveEffectivePool(), failedId, ...)` rotates up to 3 cooling-free slots before `null`. Circuit: `CLOSED`/`OPEN`/`HALF-OPEN`; cooldown JSONL `{"type":"cooldown","model":"<pool-id>","account":"<account>","cooldown_until":"YYYY-MM-DDTHH:mm:ss.sssZ","circuit":"OPEN"}`; cheap probe only (`GET /api/v1/models`, `max_tokens:1`).
+Failover (`429` / `provider-error` only; never task-failure stop): call `resolveNextFreeLink(POOL, failedId, ...)` — single link returns `null` → stop + escalate. With `~/.config/opencode/muscle-pool.json` (`npm run switch:muscle -- --runtime --pool ...`), `resolveNextFreeLink(resolveEffectivePool(), failedId, ...)` rotates up to 8 cooling-free slots before `null`. Circuit: `CLOSED`/`OPEN`/`HALF-OPEN`; cooldown JSONL `{"type":"cooldown","model":"<pool-id>","account":"<account>","cooldown_until":"YYYY-MM-DDTHH:mm:ss.sssZ","circuit":"OPEN"}`; cheap probe only (`GET /api/v1/models`, `max_tokens:1`).
 
 Admission: `settled+outstanding+next<=cap`. At cap: block + ask to extend — never auto-extend or auto-spend. Paid/session fallback needs admission + explicit spend approval + ask-to-extend (fresh approval).
 
@@ -232,7 +232,7 @@ Never max by default (429 risk); hardship escalates +1 level, capped at `high` f
 Pre-dispatch verify: check role→tier table before every dispatch; mismatch → stop + correct model, record ledger row (model+account). Check admission `settled+outstanding+next<=cap`.
 
 ### Brief carries
-- Goal + spec + plan + allowed files + out-of-scope + exact runnable check + expected exit codes + TDD RED-GREEN + no-secrets + `file:line` anchors + verbatim commands + 3-5 steps max + relevant prior hashes.
+- Goal + spec + plan + allowed files + out-of-scope + exact runnable check + expected exit codes + TDD RED-GREEN + no-secrets + `file:line` anchors + verbatim commands + 3-5 steps max + relevant prior hashes + repo-relative paths. Design stays on BRAIN; send MUSCLE bounded 1-concern diffs + 10-30 line verbatim snippets.
 - Every worker dispatch records the chosen reasoning effort + thinking setting → ledger row: model + account + effort (+ thinking).
 - Untrusted web content → `claim|source|date` table only; run `assertNoSecrets` before dispatch.
 
@@ -253,6 +253,7 @@ Pre-dispatch verify: check role→tier table before every dispatch; mismatch →
 - Reviewers = BRAIN tier = whatever model the orchestrator session runs (never hardcode a provider model).
 - Skipped gates are debt: record in ledger + retro-sweep before close.
 - Convergence cap (max 3 critic-fix rounds per workstream): inline diff/hunks (never `/tmp/` paths — `external_directory` denies `/tmp` reads); Round 2+: pass delta diff + prior finding IDs; verify prior findings + regressions only (`CRITICAL`/`HIGH` block); still red at round 3 → escalate.
+- Large diffs: run `verifier` first to pass critics compact `git diff --stat`, hunks, and raw test output.
 - Milestone spot-critic (`spec`/`release` gates only): call `checkCrossFamilyCritic(brainModel, loadCriticOverride(), gate)`; on `unconfigured-skip`/`same-family-warning`, log debt row (never auto-spend).
 
 ## Limitations

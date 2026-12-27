@@ -297,7 +297,7 @@ node ~/.config/opencode/scripts/rotate-muscle.mjs             # updates installe
 # (Or inside this repo: npm run switch:muscle -- --rotate --root /path/to/repo)
 ```
 
-Restart OpenCode after updating or rotating so sessions pick up the updated agent `model:` line. When free model availability changes later, just re-run step 1 with the new 1–8 slots — no git commit required.
+OpenCode hot-reloads updated `~/.config/opencode/agents/*.md` automatically on live `429` retry-hook rotation (restart OpenCode once after installing new plugin hooks). When free model availability changes later, just re-run step 1 with the new 1–8 slots — no git commit required.
 
 ### R&D harness helpers (global install)
 
@@ -321,6 +321,9 @@ node ~/.config/opencode/scripts/code-outline.mjs slice path/to/file.py --start 1
 
 # Primary-literature search (arXiv + OpenAlex, strict allowlist, zero API keys)
 node ~/.config/opencode/scripts/research/lit-search.mjs --query "sheaf hyperdimensional memory" --source both --limit 8
+
+# Zero-spend read-only OpenCode session retrospective (node:sqlite / python3 ?mode=ro)
+node ~/.config/opencode/scripts/session-retro.mjs --limit 5
 ```
 
 Optional cross-family milestone spot-critic (`spec`/`release` gates only, zero auto-spend): create `~/.config/opencode/critic-override.json` (`0o600`):

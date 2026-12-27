@@ -890,6 +890,61 @@ const pathsFromPatch = (text) => {
   return out;
 };
 
+// Strip heredoc bodies and non-redirect/tee/sed quoted strings so embedded
+// comparisons (`>`, `>>`, `->`) in inline scripts never produce false-positive
+// shell redirection targets.
+const _stripQuotedForShellRedirects = (s) => {
+  const lines = s.split('\n');
+  const outLines = [];
+  let heredocDelim = null;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (heredocDelim !== null) {
+      if (line.trim() === heredocDelim) heredocDelim = null;
+      continue;
+    }
+    outLines.push(line);
+    const hm = line.match(/<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/);
+    if (hm) heredocDelim = hm[2];
+  }
+  const noHeredoc = outLines.join('\n');
+  let res = '';
+  let segStart = 0;
+  let i = 0;
+  while (i < noHeredoc.length) {
+    const ch = noHeredoc[i];
+    if (ch === '\\' && i + 1 < noHeredoc.length) {
+      res += noHeredoc.slice(i, i + 2);
+      i += 2;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      const before = res.trimEnd();
+      const seg = res.slice(segStart).trimStart();
+      const keepQuoted = before.endsWith('>') || /^(?:tee|sed)\b/.test(seg);
+      let j = i + 1;
+      while (j < noHeredoc.length) {
+        if (ch === '"' && noHeredoc[j] === '\\' && j + 1 < noHeredoc.length) {
+          j += 2;
+          continue;
+        }
+        if (noHeredoc[j] === ch) {
+          j++;
+          break;
+        }
+        j++;
+      }
+      res += keepQuoted ? noHeredoc.slice(i, j) : ' '.repeat(Math.max(1, j - i));
+      i = j;
+      continue;
+    }
+    res += ch;
+    if (ch === ';' || ch === '|' || ch === '&' || ch === '\n') segStart = res.length;
+    i++;
+  }
+  return res;
+};
+
 // Parse a bash/shell command for file-write targets introduced by redirects
 // (`>`, `>>`), `tee`, `sed -i`, and unambiguous inline Python/Node writes.
 // Returns an array of target path strings.
@@ -904,11 +959,13 @@ export const parseBashWriteTargets = (command) => {
         : '');
   const s = String(cmd ?? '');
   if (!s.trim()) return out;
-  for (const m of s.matchAll(/>{1,2}\s*(['"]?)([^\s'";|&<>]+)/g)) {
-    const t = String(m[2] || '').replace(/^['"]+|['"]+$/g, '');
+  const shellText = _stripQuotedForShellRedirects(s);
+  for (const m of shellText.matchAll(/(?:^|[^-=<])>{1,2}\s*(?:"([^"]+)"|'([^']+)'|([^\s'";|&<>]+))/g)) {
+    const rawTarget = m[1] ?? m[2] ?? m[3] ?? '';
+    const t = String(rawTarget).replace(/^['"]+|['"]+$/g, '');
     if (t && t !== '/dev/null') out.push(t);
   }
-  for (const m of s.matchAll(/\btee\b([^;|&]*)/g)) {
+  for (const m of shellText.matchAll(/\btee\b([^;|&]*)/g)) {
     const seg = m[1] || '';
     for (const tok of seg.trim().split(/\s+/)) {
       if (!tok) continue;
@@ -917,7 +974,7 @@ export const parseBashWriteTargets = (command) => {
       if (t && t !== '/dev/null' && !/^[|;&]/.test(t)) out.push(t);
     }
   }
-  for (const m of s.matchAll(/\bsed\b[^;|&]*/g)) {
+  for (const m of shellText.matchAll(/\bsed\b[^;|&]*/g)) {
     const seg = m[0] || '';
     if (!/\s-i(\b|\.)/.test(seg)) continue;
     const toks = seg.trim().split(/\s+/).slice(1);
@@ -940,6 +997,147 @@ export const parseBashWriteTargets = (command) => {
     if (t && t !== '/dev/null') out.push(t);
   }
   return [...new Set(out)];
+};
+
+const _MUSCLE_AGENT_NAMES = new Set(['explorer', 'implementer', 'test-writer', 'debugger', 'verifier']);
+const _REPO_WRITE_EXT_RE = /\.(?:py|js|mjs|cjs|ts|tsx|jsx|json|jsonc|yaml|yml|toml|md|sh|sql|rs|go|c|cc|cpp|h|hpp|html|css)$/i;
+const _SYNTAX_CHECK_EXTS = new Set(['.py', '.js', '.mjs', '.cjs']);
+const _ANSI_RE = /\x1B\[[0-?]*[ -/]*[@-~]/g;
+const _CTRL_RE = /[\x00-\x08\x0B-\x1F\x7F]/g;
+
+const _resolveNearestReal = (absPath) => {
+  try {
+    return fs.realpathSync(absPath);
+  } catch {
+    const parent = path.dirname(absPath);
+    if (parent === absPath) return absPath;
+    return path.join(_resolveNearestReal(parent), path.basename(absPath));
+  }
+};
+
+// Block MUSCLE subagents from mutating repo source/test files through bash/shell.
+// Scratch scripts under /tmp (outside root) remain allowed. Fail-open when agent,
+// tool, or root is absent/non-MUSCLE.
+export const checkShellRepoWrite = (agent, tool, args = {}, root) => {
+  const agentName = typeof agent === 'string' ? agent.trim() : '';
+  if (!agentName || !_MUSCLE_AGENT_NAMES.has(agentName)) return null;
+  if (tool !== 'bash' && tool !== 'shell') return null;
+  if (typeof root !== 'string' || !root || !path.isAbsolute(root)) return null;
+  const cmd = String(args?.command ?? args?.cmd ?? '');
+  if (!cmd.trim()) return null;
+  const resolvedRoot = path.resolve(root);
+  let realRoot = resolvedRoot;
+  try {
+    realRoot = fs.realpathSync(resolvedRoot);
+  } catch {
+    // fail-open to resolvedRoot
+  }
+  let baseDir = resolvedRoot;
+  const cdMatch = cmd.match(/^\s*cd\s+(['"]?)([^\s'";|&]+)\1\s*(?:&&|;)/);
+  if (cdMatch && cdMatch[2]) {
+    baseDir = path.isAbsolute(cdMatch[2]) ? path.resolve(cdMatch[2]) : path.resolve(baseDir, cdMatch[2]);
+  }
+  const targets = parseBashWriteTargets(cmd);
+  for (const target of targets) {
+    if (!target || target === '/dev/null') continue;
+    const absTarget = path.isAbsolute(target) ? path.resolve(target) : path.resolve(baseDir, target);
+    const inResolved = absTarget === resolvedRoot || absTarget.startsWith(resolvedRoot + path.sep);
+    let inReal = false;
+    try {
+      const realTarget = _resolveNearestReal(absTarget);
+      inReal = realTarget === realRoot || realTarget.startsWith(realRoot + path.sep);
+    } catch {
+      inReal = false;
+    }
+    if (!inResolved && !inReal) continue;
+    let exists = false;
+    try {
+      exists = fs.existsSync(absTarget);
+    } catch {
+      exists = false;
+    }
+    if (_REPO_WRITE_EXT_RE.test(absTarget) || exists) {
+      throw new Error(`[sdlc-lean] shell file-write blocked for ${agentName} (${target}): use edit/write tools for repo files (or /tmp for scratch scripts).`);
+    }
+  }
+  return null;
+};
+
+// Fast inline post-edit syntax check (execute.after). Runs ruff/py_compile on
+// .py and node --check on .js/.mjs/.cjs with symlink + containment guards and
+// appends concise diagnostics to event.result on failure. Strictly fail-open.
+export const postEditSyntaxCheck = (event, root, opts = {}) => {
+  try {
+    if (!event || typeof event !== 'object' || Array.isArray(event)) return { checked: false };
+    const okStatus = event.status === 'completed' || (event.status === undefined && !event.error);
+    if (!okStatus) return { checked: false };
+    if (event.tool !== 'edit' && event.tool !== 'write') return { checked: false };
+    if (typeof root !== 'string' || !root || !path.isAbsolute(root)) return { checked: false };
+    const rawPath = event.input?.path ?? event.input?.filePath ?? '';
+    if (typeof rawPath !== 'string' || !rawPath.trim()) return { checked: false };
+    if (SENSITIVE_PATH_RE.test(rawPath)) return { checked: false };
+    const ext = path.extname(rawPath).toLowerCase();
+    if (!_SYNTAX_CHECK_EXTS.has(ext)) return { checked: false };
+    const absPath = path.isAbsolute(rawPath) ? path.resolve(rawPath) : path.resolve(root, rawPath);
+    let lst;
+    try {
+      lst = fs.lstatSync(absPath);
+    } catch {
+      return { checked: false };
+    }
+    if (lst.isSymbolicLink() || !lst.isFile()) return { checked: false };
+    const realRoot = fs.realpathSync(root);
+    const realFile = fs.realpathSync(absPath);
+    if (realFile !== realRoot && !realFile.startsWith(realRoot + path.sep)) return { checked: false };
+    if (SENSITIVE_PATH_RE.test(realFile)) return { checked: false };
+
+    const spawnFn = typeof opts.spawnFn === 'function' ? opts.spawnFn : spawnSync;
+    const hasRuffFn = typeof opts.hasRuffFn === 'function' ? opts.hasRuffFn : () => _detectPathCli('ruff', 'cli:ruff');
+    let bin;
+    let args;
+    let label;
+    if (ext === '.py') {
+      if (hasRuffFn()) {
+        bin = 'ruff';
+        args = ['check', '--select', 'E9,F63,F7,F82', '--no-fix', '--quiet', realFile];
+        label = 'ruff';
+      } else {
+        bin = 'python3';
+        args = ['-m', 'py_compile', realFile];
+        label = 'py_compile';
+      }
+    } else {
+      bin = resolveNodeExecutable();
+      args = ['--check', realFile];
+      label = 'node --check';
+    }
+    const res = spawnFn(bin, args, {
+      shell: false,
+      timeout: 2000,
+      maxBuffer: 64 * 1024,
+      encoding: 'utf8',
+    });
+    if (!res || res.error || res.signal) return { checked: true, ok: true };
+    if (typeof res.status !== 'number' || res.status === 0) return { checked: true, ok: true };
+
+    const combined = `${res.stderr || ''}\n${res.stdout || ''}`
+      .replace(_ANSI_RE, '')
+      .replace(_CTRL_RE, '')
+      .trim();
+    const excerpt = combined.length > 600 ? combined.slice(0, 600) : combined;
+    const diag = `[sdlc-lean] post-edit syntax check failed (${label}):\n${excerpt}\nFix this syntax/name error immediately before running tests.`;
+    if (event.result && typeof event.result === 'object') {
+      if (typeof event.result.output === 'string') {
+        event.result.output = event.result.output ? `${event.result.output}\n\n${diag}` : diag;
+      }
+      if (Array.isArray(event.result.content)) {
+        event.result.content.push({ type: 'text', text: diag });
+      }
+    }
+    return { checked: true, ok: false, tool: label, diagnostic: diag };
+  } catch {
+    return { checked: false };
+  }
 };
 
 // --- Spec gate (opt-in, marker-driven) --------------------------------------
@@ -2678,6 +2876,7 @@ export const classifyQuotaError = (err) => {
   if (!err || typeof err !== 'object' || Array.isArray(err)) return false;
   if (err.status === 429) return true;
   if (err.code === 'provider-error') return true;
+  if (err.type === 'provider.rate-limit') return true;
   return false;
 };
 export const shouldTriggerFallback = classifyQuotaError;
@@ -3085,6 +3284,26 @@ const _autoRotateRuntimePoolSync = (env, rt, nextSlot) => {
   _writeFileAtomicNoFollow(runtimePath, poolBuf, 0o600, '.muscle-pool.tmp');
 };
 
+const _normalizeModelRef = (raw) => {
+  if (typeof raw === 'string') return raw.trim();
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const providerID = raw.providerID ?? raw.provider;
+    const id = raw.id ?? raw.model ?? raw.modelID;
+    const variant = raw.variant;
+    if (typeof providerID === 'string' && providerID.trim() !== '' && typeof id === 'string' && id.trim() !== '') {
+      const p = providerID.trim();
+      const m = id.trim();
+      const base = m.startsWith(`${p}/`) ? m : `${p}/${m}`;
+      if (typeof variant === 'string') {
+        const v = variant.trim();
+        if (v !== '' && v !== 'default' && /^[A-Za-z0-9_-]+$/.test(v)) return `${base}#${v}`;
+      }
+      return base;
+    }
+  }
+  return '';
+};
+
 // Hook helper: 429/provider-error only → cooldown + ledger, fail-open.
 // Billing codes never trigger. Never throws.
 export const recordCooldownOnFailure = (event, root, env = process.env) => {
@@ -3103,7 +3322,7 @@ export const recordCooldownOnFailure = (event, root, env = process.env) => {
     const input = event.input && typeof event.input === 'object' ? event.input : {};
     const result = event.result && typeof event.result === 'object' ? event.result : {};
     const rawModel = event.model ?? input.model ?? result.model ?? event.modelId ?? input.modelId ?? null;
-    const rawStr = typeof rawModel === 'string' ? rawModel.trim() : '';
+    const rawStr = _normalizeModelRef(rawModel);
     const hashIdx = rawStr.indexOf('#');
     const bareModel = hashIdx > 0 ? rawStr.slice(0, hashIdx) : rawStr;
     const variant = hashIdx > 0 ? rawStr.slice(hashIdx + 1).trim() : '';
@@ -3148,16 +3367,22 @@ export const recordCooldownOnFailure = (event, root, env = process.env) => {
       const failedId = safeModel || (rawStr ? rawStr.split('#')[0] : null);
       if (failedId) {
         const rt = loadRuntimeMusclePool(env);
-        const effectivePool = rt && Array.isArray(rt.pins) && rt.pins.length >= 1
-          ? [...rt.pins]
+        const hasRt = rt && Array.isArray(rt.pins) && rt.pins.length >= 1;
+        const activeIdx = hasRt
+          ? (Number.isInteger(rt.active_index) && rt.active_index >= 0 && rt.active_index < rt.pins.length ? rt.active_index : 0)
+          : 0;
+        const activeBare = hasRt ? rt.pins[activeIdx].split('#')[0] : null;
+        const orderedPool = hasRt
+          ? [...rt.pins.slice(activeIdx + 1), ...rt.pins.slice(0, activeIdx + 1)]
           : (Array.isArray(POOL) ? [...POOL] : []);
         const nextSlot = resolveNextFreeLink(
-          effectivePool,
+          orderedPool,
           failedId,
           { cooldownDir: dir },
         );
         if (nextSlot) {
-          if (rt?.auto_rotate_on_429 === true && (env !== process.env || !process.execArgv.includes('--test'))) {
+          const isActiveSlot = !hasRt || failedId === activeBare;
+          if (hasRt && rt.auto_rotate_on_429 === true && isActiveSlot && (env !== process.env || !process.execArgv.includes('--test'))) {
             try {
               _autoRotateRuntimePoolSync(env, rt, nextSlot);
               console.error(`[sdlc-lean] cooldown recorded for ${failedId}; auto-rotated MUSCLE pin -> ${nextSlot}`);
@@ -3165,7 +3390,7 @@ export const recordCooldownOnFailure = (event, root, env = process.env) => {
             } catch {
               console.error(`[sdlc-lean] cooldown recorded for ${failedId}; run: node ~/.config/opencode/scripts/rotate-muscle.mjs (next: ${nextSlot})`);
             }
-          } else {
+          } else if (isActiveSlot) {
             console.error(`[sdlc-lean] cooldown recorded for ${failedId}; run: node ~/.config/opencode/scripts/rotate-muscle.mjs (next: ${nextSlot})`);
           }
         } else {
@@ -4579,6 +4804,20 @@ async function setup(ctx) {
   } catch (err) {
     console.error('[sdlc-lean] compaction hook registration failed:', err);
   }
+  // Live 429 cooldown & auto-rotation: OpenCode 2.6.7 fires session.retry on
+  // provider rate-limits with { sessionID, agent, model, error, attempt }.
+  // Never mutate event.decision; leave host retry policy untouched.
+  try {
+    await ctx.session.hook('retry', async (event) => {
+      try {
+        recordCooldownOnFailure(event, root);
+      } catch (err) {
+        console.error('[sdlc-lean] retry cooldown hook failed:', err);
+      }
+    });
+  } catch (err) {
+    console.error('[sdlc-lean] retry hook registration failed:', err);
+  }
   // V2 safety net: V1 hooks are not bridged to V2, so register the same guards
   // through the V2 tool hook. Throwing blocks the tool call. Keep the before
   // callback synchronous: the existing host contract and tests expect a sync
@@ -4588,6 +4827,7 @@ async function setup(ctx) {
       await ctx.tool.hook('execute.before', (event) => {
         checkSafety(event.tool, event.input || {});
         checkSpecGate(event.tool, event.input || {}, root);
+        checkShellRepoWrite(event.agent, event.tool, event.input || {}, root);
       });
       await ctx.tool.hook('execute.after', async (event) => {
         await recordHostEvidence(event, root);
@@ -4595,6 +4835,11 @@ async function setup(ctx) {
           recordCooldownOnFailure(event, root);
         } catch (err) {
           console.error('[sdlc-lean] cooldown hook failed:', err);
+        }
+        try {
+          postEditSyntaxCheck(event, root);
+        } catch (err) {
+          console.error('[sdlc-lean] post-edit syntax check failed:', err);
         }
       });
     }

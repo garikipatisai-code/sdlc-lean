@@ -49,5 +49,5 @@ Never write review diffs or handoff files to `/tmp/...` for other subagents to
 read (`external_directory` denies `/tmp` reads); report concise diffs/metrics
 in stdout or in-repo paths.
 
-Prefer `read`/`grep` tools over `sed -n` via shell.
+Prefer `read`/`grep`/`glob` tools with repo-relative paths over shell `sed`/`cat`/`grep`; write scratch scripts only under `/tmp`.
 If a fix or commit is needed, stop and hand back to `implementer`.

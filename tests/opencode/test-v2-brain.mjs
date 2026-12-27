@@ -824,3 +824,115 @@ test('context hook: prefers ctx.session.context reported tokens when event.messa
   assert.equal(second.system.length, 1);
   assert.equal(second.system[0].text, first.system[0].text);
 });
+
+// --- H1: retry hook cooldown recording -------------------------------------
+test('H1 retry hook records cooldown row without mutating event.decision', async (t) => {
+  const root = tempRoot(t);
+  const ctx = await setup({ root });
+  const retryHook = requireHook(ctx, 'retry');
+  const decision = { action: 'retry', delayMs: 500 };
+  const event = {
+    sessionID: 'sess-retry-429',
+    agent: 'implementer',
+    model: { providerID: 'opencode-go', id: 'iceman-contributor-free' },
+    error: { type: 'provider.rate-limit', status: 429 },
+    attempt: 1,
+    decision,
+  };
+  await retryHook(event);
+  assert.deepEqual(event.decision, { action: 'retry', delayMs: 500 });
+  const rows = plugin.readCooldowns(path.join(root, '.sdlc'));
+  assert.ok(rows.length >= 1, 'cooldown.jsonl must record rate-limit row');
+  assert.equal(rows[0].model, 'opencode-go/iceman-contributor-free');
+  assert.equal(rows[0].circuit, 'OPEN');
+});
+
+// --- H2b & H2c: execute.before shell repo-write + postEditSyntaxCheck ------
+test('H2c postEditSyntaxCheck catches broken JS/PY, guards symlinks/external/.env, and fails open', (t) => {
+  const root = tempRoot(t);
+  const extDir = tempRoot(t);
+  const badJs = path.join(root, 'src', 'bad.js');
+  const goodJs = path.join(root, 'src', 'good.js');
+  const badPy = path.join(root, 'src', 'bad.py');
+  const envFile = path.join(root, '.env');
+  const extJs = path.join(extDir, 'ext.js');
+  const linkJs = path.join(root, 'src', 'link.js');
+  fs.writeFileSync(badJs, 'const x = ;\n');
+  fs.writeFileSync(goodJs, 'const x = 1;\n');
+  fs.writeFileSync(badPy, 'print(undefined_var)\n');
+  fs.writeFileSync(envFile, 'SECRET=1\n');
+  fs.writeFileSync(extJs, 'const x = ;\n');
+  fs.symlinkSync(extJs, linkJs);
+
+  const badEvt = {
+    tool: 'edit',
+    status: 'completed',
+    input: { path: 'src/bad.js' },
+    result: { output: 'edited', content: [{ type: 'text', text: 'edited' }] },
+  };
+  const badRes = plugin.postEditSyntaxCheck(badEvt, root);
+  assert.equal(badRes.checked, true);
+  assert.equal(badRes.ok, false);
+  assert.match(badEvt.result.output, /\[sdlc-lean\] post-edit syntax check failed/);
+  assert.ok(badEvt.result.content.some((c) => c.text.includes('[sdlc-lean] post-edit syntax check failed')));
+
+  const goodEvt = { tool: 'edit', status: 'completed', input: { path: 'src/good.js' }, result: { output: 'ok', content: [] } };
+  const goodRes = plugin.postEditSyntaxCheck(goodEvt, root);
+  assert.equal(goodRes.ok, true);
+  assert.equal(goodEvt.result.output, 'ok');
+
+  // Deterministic Python F821 check via injected spawnFn
+  const pyEvt = { tool: 'write', status: 'completed', input: { path: 'src/bad.py' }, result: { output: 'written', content: [] } };
+  const pyRes = plugin.postEditSyntaxCheck(pyEvt, root, {
+    hasRuffFn: () => true,
+    spawnFn: (bin, args) => {
+      assert.equal(bin, 'ruff');
+      assert.ok(args.includes('E9,F63,F7,F82'));
+      return { status: 1, stdout: "src/bad.py:1:7: F821 Undefined name `undefined_var`\n", stderr: '' };
+    },
+  });
+  assert.equal(pyRes.checked, true);
+  assert.equal(pyRes.ok, false);
+  assert.match(pyEvt.result.output, /F821 Undefined name/);
+
+  // Symlink, external path, and .env refused
+  assert.equal(plugin.postEditSyntaxCheck({ tool: 'edit', status: 'completed', input: { path: 'src/link.js' }, result: { output: '' } }, root).checked, false);
+  assert.equal(plugin.postEditSyntaxCheck({ tool: 'edit', status: 'completed', input: { path: extJs }, result: { output: '' } }, root).checked, false);
+  assert.equal(plugin.postEditSyntaxCheck({ tool: 'edit', status: 'completed', input: { path: '.env' }, result: { output: '' } }, root).checked, false);
+
+  // Missing binary / timeout fails open without mutating result
+  const errEvt = { tool: 'edit', status: 'completed', input: { path: 'src/bad.js' }, result: { output: 'clean' } };
+  const errRes = plugin.postEditSyntaxCheck(errEvt, root, { spawnFn: () => ({ error: { code: 'ENOENT' }, status: null }) });
+  assert.equal(errRes.ok, true);
+  assert.equal(errEvt.result.output, 'clean');
+  const timeoutEvt = { tool: 'edit', status: 'completed', input: { path: 'src/bad.js' }, result: { output: 'clean' } };
+  const timeoutRes = plugin.postEditSyntaxCheck(timeoutEvt, root, { spawnFn: () => ({ signal: 'SIGTERM', status: null }) });
+  assert.equal(timeoutRes.ok, true);
+  assert.equal(timeoutEvt.result.output, 'clean');
+});
+
+test('H2 V2 execute.before blocks implementer shell repo-write (omitted agent passes) and execute.after runs postEditSyntaxCheck', async (t) => {
+  const root = tempRoot(t);
+  const ctx = await setup({ root });
+  const before = ctx.toolHooks['execute.before'];
+  const after = ctx.toolHooks['execute.after'];
+
+  assert.throws(
+    () => before({ agent: 'implementer', tool: 'bash', input: { command: "cat > src/hack.js <<'EOF'\nx\nEOF" } }),
+    /shell file-write blocked/i,
+  );
+  assert.doesNotThrow(
+    () => before({ tool: 'bash', input: { command: "cat > src/hack.js <<'EOF'\nx\nEOF" } }),
+  );
+
+  const badFile = path.join(root, 'src', 'broken.js');
+  fs.writeFileSync(badFile, 'function ( {\n');
+  const editEvent = {
+    tool: 'edit',
+    status: 'completed',
+    input: { path: 'src/broken.js' },
+    result: { output: 'done', content: [] },
+  };
+  await after(editEvent);
+  assert.match(editEvent.result.output, /\[sdlc-lean\] post-edit syntax check failed/);
+});

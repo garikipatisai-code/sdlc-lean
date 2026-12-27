@@ -67,7 +67,7 @@ Full skill and agent reference: [USAGE.md](USAGE.md#5-skills--agents-reference).
 | Agents (10) | `orchestrator`, `explorer`, `researcher`, `planner`, `implementer`, `test-writer`, `debugger`, `verifier`, `code-reviewer`, `security-reviewer`. All 9 subagents end with `"*_*"` MCP deny for lean Turn-1 schemas (`orchestrator` keeps `execute` open). |
 | Commands (10) | `/feature`, `/bugfix`, `/security-audit`, `/refactor`, `/reverse-engineer`, `/game`, `/preview`, `/release`, `/sdlc-lean`, `/determined`. |
 | Research helpers | `scripts/research/`: protocol freeze, sha256 cache binding, device locks, clustering, phase ledger, `lit-search.mjs` (arXiv/OpenAlex). |
-| R&D helpers | `~/.config/opencode/scripts/`: `metric-gate.mjs` (multi-pillar regression lock), `experiment-ledger.mjs` (`.sdlc/experiments.jsonl`), `code-outline.mjs` (Python/JS/TS/Go/Rust anchors; pair with `ast-grep`/`rg`), `rotate-muscle.mjs` (pool failover). Fast syntax gate: `ruff` + `pyright` (Python) and `node --check` (JS/MJS). |
+| R&D helpers | `~/.config/opencode/scripts/`: `metric-gate.mjs` (multi-pillar regression lock), `experiment-ledger.mjs` (`.sdlc/experiments.jsonl`), `code-outline.mjs` (Python/JS/TS/Go/Rust anchors; pair with `ast-grep`/`rg`), `rotate-muscle.mjs` (pool failover), `session-retro.mjs` (`npm run retro`, read-only DB summary). Runtime gates: live `429` retry-hook failover, MUSCLE shell repo-write guard, inline post-edit `ruff`/`node --check` feedback. |
 | Spec gate | An approved plan writes `.sdlc/spec-gate.json` with hashes and a `files`/`allow` scope. |
 | Host evidence | Hash-only advisory log: `.sdlc/host-evidence.jsonl`. |
 | Autonomy | `orchestrator` + `autonomous-loop` + `option-selection`: goal loops until acceptance or budget stop. |
@@ -115,6 +115,7 @@ npm run switch:muscle -- <account>/<id>#<variant> --variants <v1|v2> --install  
 npm run switch:muscle -- --runtime --pool '<s1>,<s2>[,...]' --probe-file <probe.json>  # out-of-git 1–8 slot runtime pool (clean git)
 node scripts/switch-muscle.mjs --print-effective                                  # show active pool (runtime or static)
 node ~/.config/opencode/scripts/rotate-muscle.mjs --dry-run                       # preview / rotate to next healthy slot
+npm run retro -- --limit 5                                                        # read-only OpenCode session retrospective
 ```
 
 The live harness uses a real OpenCode session in a throwaway project and records tokens and cost. It spends nothing without `--run`, and `--max-probes` caps it. It never runs in CI.

@@ -40,7 +40,8 @@ Use the repo's existing test stack; hermetic fakes over live services.
 Name tests after behavior. One assertion focus per test.
 
 No shell file-writes: create/edit tests ONLY with `write`/`edit` tools (pass `path`, not `filePath`, to `read`/`write`/`edit`) — never
-`cat >`, `python3 - <<`, `sed -i`, `tee`, or writing `/tmp` scratchpad probes.
+`cat >`, `python3 - <<`, `sed -i`, or `tee`. Prefer `read`/`grep`/`glob` tools with repo-relative paths
+over shell `sed`/`cat`/`grep`; write scratch scripts only under `/tmp`.
 
 Budget-First Edit Guard:
 - Make at most 2-3 targeted reads (`offset`/`limit`); make the first `write`/`edit` before consuming 40% of `steps: 20` (step 8).

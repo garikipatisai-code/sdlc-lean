@@ -35,5 +35,5 @@ and dead ends already ruled out. Concise, cited, no implementation.
 
 For files >400 LOC, run `node ~/.config/opencode/scripts/code-outline.mjs outline|anchor|slice <rel-path>`
 first (or `ast-grep` when `cli:ast-grep` is available — never bare `sg`, which is Linux setgroups),
-then use built-in `read` (`path`, `offset`, `limit`), `grep`, and `glob` — avoid multi-call `nl -ba | sed -n`
-loops in `shell`. Report exact `path:start-end` + verbatim anchor lines.
+then use built-in `read` (`path`, `offset`, `limit`), `grep`, and `glob` with repo-relative paths — avoid shell
+`sed`/`cat`/`grep` or `nl -ba | sed -n` loops (scratch scripts only under `/tmp`). Report exact `path:start-end` + verbatim anchor lines.

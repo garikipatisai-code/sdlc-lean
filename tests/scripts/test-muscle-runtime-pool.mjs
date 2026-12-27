@@ -452,3 +452,99 @@ test('auto_rotate_on_429: validation, opt-in atomic rotation, symlink fail-open,
   assert.equal(onRes.status, 0, onRes.stderr);
   assert.equal(JSON.parse(fs.readFileSync(fxOn.poolPath, 'utf8')).auto_rotate_on_429, true);
 });
+
+test('H1 recordCooldownOnFailure: object model refs, provider.rate-limit, cascade guard, 4-slot round-robin, billing ignored', (t) => {
+  const xdg = mkTmp(t, 'sdlc-h1-xdg-');
+  const repo = mkTmp(t, 'sdlc-h1-repo-');
+  const cfgDir = path.join(xdg, 'opencode');
+  const agentsDir = path.join(cfgDir, 'agents');
+  fs.mkdirSync(agentsDir, { recursive: true });
+  const poolPath = path.join(cfgDir, 'muscle-pool.json');
+  const env = { XDG_CONFIG_HOME: xdg };
+
+  const fourPool = {
+    schema: 'sdlc-lean/muscle-pool@1',
+    updated_at: '2026-12-27T14:00:00.000Z',
+    active_index: 0,
+    auto_rotate_on_429: true,
+    slots: [
+      { id: 'console-openrouter/nvidia/nemotron-3.5-super-vl:free', variant: '', variants: '', probe_ok: true },
+      { id: 'console-openrouter2/nvidia/nemotron-3.5-super-vl:free', variant: '', variants: '', probe_ok: true },
+      { id: 'opencode-go/iceman-contributor-free', variant: '', variants: '', probe_ok: true },
+      { id: 'opencode-go/beam-contributor', variant: 'max', variants: '', probe_ok: true },
+    ],
+  };
+  writePool(xdg, fourPool);
+  for (const name of ['explorer.md', 'implementer.md', 'test-writer.md', 'debugger.md', 'verifier.md']) {
+    fs.writeFileSync(path.join(agentsDir, name), '---\nmodel: console-openrouter/nvidia/nemotron-3.5-super-vl:free\n---\n');
+  }
+
+  // Billing / non-rate-limit errors never trigger cooldown or rotation
+  const goLimit = plugin.recordCooldownOnFailure(
+    { model: { providerID: 'console-openrouter', id: 'nvidia/nemotron-3.5-super-vl:free', variant: 'default' }, error: { type: 'provider.go-limit' } },
+    repo,
+    env,
+  );
+  assert.equal(goLimit.handled, false);
+  const payErr = plugin.recordCooldownOnFailure(
+    { model: { providerID: 'console-openrouter', id: 'nvidia/nemotron-3.5-super-vl:free' }, error: { status: 402 } },
+    repo,
+    env,
+  );
+  assert.equal(payErr.handled, false);
+  assert.equal(JSON.parse(fs.readFileSync(poolPath, 'utf8')).active_index, 0);
+
+  // OpenCode 2.6.7 object model + provider.rate-limit rotates 0 -> 1
+  const r0 = plugin.recordCooldownOnFailure(
+    {
+      attempt: 1,
+      model: { providerID: 'console-openrouter', id: 'nvidia/nemotron-3.5-super-vl:free', variant: 'default' },
+      error: { type: 'provider.rate-limit', status: 429 },
+    },
+    repo,
+    env,
+  );
+  assert.equal(r0.handled, true);
+  assert.equal(r0.rotatedTo, 'console-openrouter2/nvidia/nemotron-3.5-super-vl:free');
+  assert.equal(JSON.parse(fs.readFileSync(poolPath, 'utf8')).active_index, 1);
+  assert.ok(plugin.readCooldowns(path.join(repo, '.sdlc')).some((r) => r.model === 'console-openrouter/nvidia/nemotron-3.5-super-vl:free'));
+
+  // Cascade guard: retry attempt 2 on same slot-0 model records cooldown without rotating 1 -> 2
+  const r0Retry = plugin.recordCooldownOnFailure(
+    {
+      attempt: 2,
+      model: { providerID: 'console-openrouter', id: 'nvidia/nemotron-3.5-super-vl:free', variant: 'default' },
+      error: { type: 'provider.rate-limit', status: 429 },
+    },
+    repo,
+    env,
+  );
+  assert.equal(r0Retry.handled, true);
+  assert.equal(r0Retry.rotatedTo, undefined);
+  assert.equal(JSON.parse(fs.readFileSync(poolPath, 'utf8')).active_index, 1);
+
+  // Round-robin: failing slot 1 advances to slot 2 (iceman), failing slot 2 advances to slot 3 (beam)
+  const r1 = plugin.recordCooldownOnFailure(
+    {
+      model: { providerID: 'console-openrouter2', id: 'nvidia/nemotron-3.5-super-vl:free' },
+      error: { type: 'provider.rate-limit' },
+    },
+    repo,
+    env,
+  );
+  assert.equal(r1.handled, true);
+  assert.equal(r1.rotatedTo, 'opencode-go/iceman-contributor-free');
+  assert.equal(JSON.parse(fs.readFileSync(poolPath, 'utf8')).active_index, 2);
+
+  const r2 = plugin.recordCooldownOnFailure(
+    {
+      model: { providerID: 'opencode-go', id: 'iceman-contributor-free' },
+      error: { type: 'provider.rate-limit' },
+    },
+    repo,
+    env,
+  );
+  assert.equal(r2.handled, true);
+  assert.equal(r2.rotatedTo, 'opencode-go/beam-contributor#max');
+  assert.equal(JSON.parse(fs.readFileSync(poolPath, 'utf8')).active_index, 3);
+});

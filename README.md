@@ -55,7 +55,7 @@ Commands that bypass router inference:
 |---|---|
 | BRAIN | The orchestrator session model. UNPINNED; it inherits your session. |
 | MUSCLE | Pinned free link(s) for worker dispatch (`MUSCLE_PIN` / `POOL[0]` in `.opencode/plugins/sdlc-lean.js` and `.opencode/agents/{explorer,implementer,test-writer,debugger,verifier}.md`, cost 0/0; switched via `npm run switch:muscle`). |
-| POOL | Static git-tracked single-link vocabulary (`POOL == QUOTA_POOL == FALLBACK_TRIO`). Optional out-of-git runtime pool (`~/.config/opencode/muscle-pool.json`, 1–3 slots) rotates without dirtying git. |
+| POOL | Static git-tracked single-link vocabulary (`POOL == QUOTA_POOL == FALLBACK_TRIO`). Optional out-of-git runtime pool (`~/.config/opencode/muscle-pool.json`, 1–8 slots) rotates without dirtying git. |
 
 ## What's inside
 
@@ -112,7 +112,7 @@ node --test                             # tests only
 node scripts/host-evidence.mjs status   # advisory host-evidence check
 npm run eval                            # live harness, DRY by default
 npm run switch:muscle -- <account>/<id>#<variant> --variants <v1|v2> --install  # probe, switch static MUSCLE pin (9 files), verify, install
-npm run switch:muscle -- --runtime --pool '<s1>,<s2>[,<s3>]' --probe-file <probe.json>  # out-of-git 1–3 slot runtime pool (clean git)
+npm run switch:muscle -- --runtime --pool '<s1>,<s2>[,...]' --probe-file <probe.json>  # out-of-git 1–8 slot runtime pool (clean git)
 node scripts/switch-muscle.mjs --print-effective                                  # show active pool (runtime or static)
 node ~/.config/opencode/scripts/rotate-muscle.mjs --dry-run                       # preview / rotate to next healthy slot
 ```
@@ -131,7 +131,7 @@ Live results: [`eval/results/`](eval/results/).
 
 - BRAIN is the orchestrator session model. It is UNPINNED and inherits your session; reviewers, planner, researcher synthesis, and brainstorming use it. Paid fallback is the session model only, with explicit spend approval and ask-to-extend. Optional cross-family milestone spot-critic (`spec`/`release` gates only): `~/.config/opencode/critic-override.json` (zero auto-spend; logs debt if unconfigured or same-family).
 - Static MUSCLE pin is the single free link (`MUSCLE_PIN` / `POOL[0]` in `.opencode/plugins/sdlc-lean.js` + `.opencode/agents/{explorer,implementer,test-writer,debugger,verifier}.md`; cost 0/0; `POOL == QUOTA_POOL == FALLBACK_TRIO`, pin 2). Switch tracked pin in one command: `npm run switch:muscle -- <account>/<id>#<variant> --variants <v1|v2> --install` (validates spec, runs fail-closed probe gate, rewrites the 9 runtime/agent files atomically, runs `npm run verify`, and refreshes global install).
-- **Runtime MUSCLE pool & rotation (recommended, out-of-git):** configure 1–3 pre-probed free slots in `~/.config/opencode/muscle-pool.json` without dirtying git — `npm run switch:muscle -- --runtime --pool '<s1>,<s2>[,<s3>]' --probe-file <probe.json> [--auto-rotate|--no-auto-rotate]` (sets/preserves `auto_rotate_on_429`, syncs `~/.config/opencode/agents/*.md`, preserved across `npm run install:global`; optional `--probe-cache <path>` with 24h TTL). Rotate after a `429`/provider error from any repo with `node ~/.config/opencode/scripts/rotate-muscle.mjs` (or `npm run switch:muscle -- --rotate`; `--dry-run`, `--root <repo>`, `--json`), and inspect with `node scripts/switch-muscle.mjs --print-effective`.
+- **Runtime MUSCLE pool & rotation (recommended, out-of-git):** configure 1–8 pre-probed free slots in `~/.config/opencode/muscle-pool.json` without dirtying git — `npm run switch:muscle -- --runtime --pool '<s1>,<s2>[,...]' --probe-file <probe.json> [--auto-rotate|--no-auto-rotate]` (sets/preserves `auto_rotate_on_429`, syncs `~/.config/opencode/agents/*.md`, preserved across `npm run install:global`; optional `--probe-cache <path>` with 24h TTL). Rotate round-robin or after a `429`/provider error from any repo with `node ~/.config/opencode/scripts/rotate-muscle.mjs` (or `npm run switch:muscle -- --rotate`; `--dry-run`, `--root <repo>`, `--json`), and inspect with `node scripts/switch-muscle.mjs --print-effective`.
 - Context nudges stay KV-cache-safe (byte-identical static wording across growing turns and repeated resumes) using OpenCode `2.6.7` token lookup. For `colab-mcp`, pin Python `3.13` (`uvx --python 3.13 ...`) if Python `3.14` wheel builds fail.
 - When all free slots cool down → stop and escalate to BRAIN. Never discover at dispatch, substitute an unprobed model, or auto-spend.
 - The critic gate is mandatory on BRAIN: every implementer and test-writer output faces `code-reviewer` and `security-reviewer` before any completion claim (max 3 critic-fix rounds; Round 2+ checks prior findings + regressions only).

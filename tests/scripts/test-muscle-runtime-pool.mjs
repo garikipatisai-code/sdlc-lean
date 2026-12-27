@@ -44,7 +44,7 @@ test('resolveRuntimePoolPath honors absolute XDG_CONFIG_HOME and rejects relativ
   assert.equal(plugin.resolveRuntimePoolPath({ HOME: '/tmp/my-home', XDG_CONFIG_HOME: '' }), '/tmp/my-home/.config/opencode/muscle-pool.json');
 });
 
-test('loadRuntimeMusclePool accepts valid 1-3 slot file and fails open on any violation', (t) => {
+test('loadRuntimeMusclePool accepts valid 1-8 slot file (incl. 4-slot pool) and fails open on any violation', (t) => {
   const xdg = mkTmp(t);
   assert.equal(plugin.loadRuntimeMusclePool({ XDG_CONFIG_HOME: xdg }), null);
 
@@ -74,9 +74,36 @@ test('loadRuntimeMusclePool accepts valid 1-3 slot file and fails open on any vi
   assert.equal(plugin.loadRuntimeMusclePool({ XDG_CONFIG_HOME: xdg }), null);
   fs.unlinkSync(poolPath);
 
-  // All-or-nothing invalid slots
+  // 4-slot pool accepted (dual OpenRouter + dual opencode-go)
+  const fourPool = {
+    schema: 'sdlc-lean/muscle-pool@1',
+    updated_at: '2026-12-27T14:00:00.000Z',
+    slots: [
+      { id: 'console-openrouter/nvidia/nemotron-3.5-super-vl:free', variant: '', variants: '', probe_ok: true },
+      { id: 'console-openrouter2/nvidia/nemotron-3.5-super-vl:free', variant: '', variants: '', probe_ok: true },
+      { id: 'opencode-go/iceman-contributor-free', variant: '', variants: '', probe_ok: true },
+      { id: 'opencode-go/beam-contributor', variant: 'max', variants: '', probe_ok: true },
+    ],
+  };
+  writePool(xdg, fourPool);
+  const loadedFour = plugin.loadRuntimeMusclePool({ XDG_CONFIG_HOME: xdg });
+  assert.ok(loadedFour);
+  assert.deepEqual(loadedFour.pins, [
+    'console-openrouter/nvidia/nemotron-3.5-super-vl:free',
+    'console-openrouter2/nvidia/nemotron-3.5-super-vl:free',
+    'opencode-go/iceman-contributor-free',
+    'opencode-go/beam-contributor#max',
+  ]);
+
+  // All-or-nothing invalid slots (> RUNTIME_POOL_MAX_SLOTS, unprobed, denied, paid, secret, bad account)
+  const overLimitSlots = Array.from({ length: plugin.RUNTIME_POOL_MAX_SLOTS + 1 }, (_, i) => ({
+    id: `opencode-go/model-${i}-free`,
+    variant: '',
+    variants: '',
+    probe_ok: true,
+  }));
   const badPools = [
-    { ...VALID_POOL, slots: [...VALID_POOL.slots, { id: 'opencode-go/extra-free', variant: '', variants: '', probe_ok: true }] },
+    { ...VALID_POOL, slots: overLimitSlots },
     { ...VALID_POOL, slots: [{ id: 'opencode-go/subq-savant-1.4-free', variant: 'max', probe_ok: false }] },
     { ...VALID_POOL, slots: [VALID_POOL.slots[0], { id: 'opencode-go/muse-spark-1.3-free', variant: '', probe_ok: true }] },
     { ...VALID_POOL, slots: [{ id: 'openai/gpt-oss-120b', variant: '', probe_ok: true }] },
@@ -277,6 +304,37 @@ test('rotateRuntimeMuscle rotates slot1 -> slot2 -> slot3 -> exit 1 (all cooling
   assert.match(r3.stderr, /all free MUSCLE slots cooling/);
   assert.match(fs.readFileSync(path.join(agentsDir, 'implementer.md'), 'utf8'), /ernie-5\.5-flash-preview:free#high/);
   assert.equal(s3, 'console-openrouter2/baidu/ernie-5.5-flash-preview:free#high');
+
+  // Round-robin across 4 slots with no cooldowns visits 0 -> 1 -> 2 -> 3 -> 0
+  const rrXdg = mkTmp(t, 'sdlc-rr-xdg-');
+  const rrRepo = mkTmp(t, 'sdlc-rr-repo-');
+  const rrAgents = path.join(rrXdg, 'opencode', 'agents');
+  fs.mkdirSync(rrAgents, { recursive: true });
+  const fourPins = [
+    'console-openrouter/nvidia/nemotron-3.5-super-vl:free',
+    'console-openrouter2/nvidia/nemotron-3.5-super-vl:free',
+    'opencode-go/iceman-contributor-free',
+    'opencode-go/beam-contributor#max',
+  ];
+  for (const name of rotator.MUSCLE_AGENT_FILES) {
+    fs.writeFileSync(path.join(rrAgents, name), `---\nmodel: ${fourPins[0]}\n---\n`);
+  }
+  writePool(rrXdg, {
+    schema: 'sdlc-lean/muscle-pool@1',
+    updated_at: '2026-12-27T14:00:00.000Z',
+    active_index: 0,
+    slots: [
+      { id: 'console-openrouter/nvidia/nemotron-3.5-super-vl:free', variant: '', variants: '', probe_ok: true },
+      { id: 'console-openrouter2/nvidia/nemotron-3.5-super-vl:free', variant: '', variants: '', probe_ok: true },
+      { id: 'opencode-go/iceman-contributor-free', variant: '', variants: '', probe_ok: true },
+      { id: 'opencode-go/beam-contributor', variant: 'max', variants: '', probe_ok: true },
+    ],
+  });
+  for (const expected of [fourPins[1], fourPins[2], fourPins[3], fourPins[0]]) {
+    const step = await rotator.rotateRuntimeMuscle({ root: rrRepo, env: { XDG_CONFIG_HOME: rrXdg } });
+    assert.equal(step.ok, true);
+    assert.equal(step.nextPin, expected);
+  }
 });
 
 test('auto_rotate_on_429: validation, opt-in atomic rotation, symlink fail-open, and rotate/switch preservation', async (t) => {

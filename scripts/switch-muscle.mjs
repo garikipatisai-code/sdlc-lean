@@ -21,6 +21,7 @@ import {
   FREE_MUSCLE_RE,
   POOL,
   RUNTIME_POOL_MAX_BYTES,
+  RUNTIME_POOL_MAX_SLOTS,
   RUNTIME_POOL_SCHEMA,
   isQualifiedModelId,
   isDeniedModel,
@@ -101,7 +102,7 @@ export const parseMuscleSpec = (rawSpec, rawVariants = '') => {
     throw new Error(`Denied MUSCLE model: ${bareId}`);
   }
   if (!isQualifiedModelId(bareId) || !FREE_MUSCLE_RE.test(bareId)) {
-    throw new Error(`Invalid or non-free MUSCLE model id (opencode-go/*-(free|contributor) or console-openrouter/*:free required): ${bareId}`);
+    throw new Error(`Invalid or non-free MUSCLE model id (opencode-go/*-(free|contributor) or console-openrouter2?/*:free required): ${bareId}`);
   }
 
   let variants = variant;
@@ -403,8 +404,8 @@ export const switchMuscle = async (options = {}) => {
     const rawList = options.pool !== undefined && options.pool !== ''
       ? String(options.pool).split(',')
       : [options.spec];
-    if (rawList.length < 1 || rawList.length > 3) {
-      throw new Error(`Runtime pool requires 1-3 slots, got ${rawList.length}`);
+    if (rawList.length < 1 || rawList.length > RUNTIME_POOL_MAX_SLOTS) {
+      throw new Error(`Runtime pool requires 1-${RUNTIME_POOL_MAX_SLOTS} slots, got ${rawList.length}`);
     }
     const parsedSlots = [];
     const seenBare = new Set();
@@ -575,7 +576,7 @@ const parseCliArgs = (argv) => {
       opts.probeCache = file;
     } else if (arg === '--pool') {
       const poolArg = argv[++i];
-      if (!poolArg) throw new Error('--pool requires 1-3 comma-separated specs');
+      if (!poolArg) throw new Error(`--pool requires 1-${RUNTIME_POOL_MAX_SLOTS} comma-separated specs`);
       opts.pool = poolArg;
     } else if (arg === '--runtime') {
       opts.runtime = true;
@@ -616,7 +617,7 @@ const printHelp = () => {
   console.log(
     [
       'Usage: node scripts/switch-muscle.mjs <account>/<id>[#variant] [options]',
-      '       node scripts/switch-muscle.mjs --runtime --pool <s1>[,<s2>[,<s3>]] [options]',
+      '       node scripts/switch-muscle.mjs --runtime --pool <s1>[,<s2>,...] [options]',
       '       node scripts/switch-muscle.mjs --rotate [--root <dir>] [--dry-run]',
       '       node scripts/switch-muscle.mjs --print-effective',
       '',
@@ -627,7 +628,7 @@ const printHelp = () => {
       '  --no-auto-rotate     Clear auto_rotate_on_429 on --runtime',
       '  --no-sync-agents     Skip syncing ~/.config/opencode/agents/*.md during --runtime',
       '  --rotate, --next     Rotate active runtime slot to next healthy pool entry',
-      '  --pool <s1,s2,s3>    1-3 comma-separated free MUSCLE specs (requires --runtime)',
+      `  --pool <s1,s2,...>   1-${RUNTIME_POOL_MAX_SLOTS} comma-separated free MUSCLE specs (requires --runtime)`,
       '  --probe-cache <path> Local JSON { fetched_at, catalog } (<=24h old)',
       '  --print-effective    Print active effective MUSCLE pool and exit',
       '  --probe-file <path>  Validate against local JSON probe catalog/entry',
@@ -663,7 +664,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.met
       }
       if (res.reason === 'no-runtime-pool') {
         console.error(
-          'no runtime muscle-pool.json found; bootstrap with: npm run switch:muscle -- --runtime --pool <s1>,<s2>[,<s3>] --probe-file <probe.json>',
+          'no runtime muscle-pool.json found; bootstrap with: npm run switch:muscle -- --runtime --pool <s1>,<s2>[,...] --probe-file <probe.json>',
         );
         process.exit(2);
       }

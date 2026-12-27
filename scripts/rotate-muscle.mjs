@@ -222,7 +222,12 @@ export const rotateRuntimeMuscle = async ({
   const currentPin = explicitFailed || agentModel || fallbackPin;
 
   const absRoot = path.resolve(root);
-  const nextPin = plugin.resolveNextFreeLink(rt.pins, currentPin, {
+  const currentBare = currentPin.split('#')[0];
+  const currentIdx = rt.pins.findIndex((p) => p === currentPin || p.split('#')[0] === currentBare);
+  const orderedPins = currentIdx >= 0
+    ? [...rt.pins.slice(currentIdx + 1), ...rt.pins.slice(0, currentIdx + 1)]
+    : rt.pins;
+  const nextPin = plugin.resolveNextFreeLink(orderedPins, currentPin, {
     root: absRoot,
     cooldownDir: path.join(absRoot, '.sdlc'),
   });
@@ -318,7 +323,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.met
       console.log(`${res.dryRun ? 'dry-run: ' : ''}rotated: ${res.currentPin} -> ${res.nextPin}`);
     } else if (res.reason === 'no-runtime-pool') {
       console.error(
-        'no runtime muscle-pool.json found; bootstrap with: npm run switch:muscle -- --runtime --pool <s1>,<s2>[,<s3>] --probe-file <probe.json>',
+        'no runtime muscle-pool.json found; bootstrap with: npm run switch:muscle -- --runtime --pool <s1>,<s2>[,...] --probe-file <probe.json>',
       );
     } else {
       console.error('all free MUSCLE slots cooling — escalate (never auto-paid)');

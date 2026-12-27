@@ -46,7 +46,7 @@ cp scripts/spec-check.mjs scripts/host-evidence.mjs ~/.config/opencode/scripts/
 cp -r scripts/research     ~/.config/opencode/scripts/
 ```
 
-> **Free-link check:** MUSCLE routes through the canonical free link (`POOL[0]` / `MUSCLE_PIN` in `.opencode/plugins/sdlc-lean.js` and `.opencode/agents/{explorer,implementer,test-writer,debugger,verifier}.md`) or an optional out-of-git 1–3 slot runtime pool in `~/.config/opencode/muscle-pool.json`. Switch static pin via `npm run switch:muscle -- <account>/<id>#<variant> --variants <v1|v2>`, or configure a runtime pool without dirtying git via `npm run switch:muscle -- --runtime --pool '<s1>,<s2>[,<s3>]' --probe-file <probe.json>`. No local `model.jsonc` / provider config is needed. If your BRAIN session model runs on a console-managed connection, verify that account once in the model picker.
+> **Free-link check:** MUSCLE routes through the canonical free link (`POOL[0]` / `MUSCLE_PIN` in `.opencode/plugins/sdlc-lean.js` and `.opencode/agents/{explorer,implementer,test-writer,debugger,verifier}.md`) or an optional out-of-git 1–8 slot runtime pool in `~/.config/opencode/muscle-pool.json`. Switch static pin via `npm run switch:muscle -- <account>/<id>#<variant> --variants <v1|v2>`, or configure a runtime pool without dirtying git via `npm run switch:muscle -- --runtime --pool '<s1>,<s2>[,...]' --probe-file <probe.json>`. No local `model.jsonc` / provider config is needed. If your BRAIN session model runs on a console-managed connection, verify that account once in the model picker.
 >
 > ```sh
 > opencode run --archived --model "$(node -e "import('./.opencode/plugins/sdlc-lean.js').then(m=>console.log(m.POOL[0]))")" "ping: reply ok"
@@ -260,7 +260,7 @@ Restrict skills per agent (in `opencode.json`):
 BRAIN is the `orchestrator` session model (UNPINNED, inherits session). Reviewers (`code-reviewer`, `security-reviewer`), `planner`, `researcher` synthesis, and brainstorming facilitation run on BRAIN; cap + ask-to-extend, secrets NEVER to any free endpoint. MUSCLE uses pinned free link(s) for `explorer`, `implementer`, `test-writer`, `debugger`, and `verifier` with thick briefs:
 
 1. **Static single pin (tracked in git):** `MUSCLE_PIN` (`POOL[0][#VARIANT]` in `.opencode/plugins/sdlc-lean.js`; mirrored in `QUOTA_POOL` / `FALLBACK_TRIO`, `QUOTA_VOCAB_PIN@2`). Switch all 9 tracked runtime/agent files atomically via `npm run switch:muscle -- <account>/<id>#<variant> --variants <v1|v2> --install`.
-2. **Runtime pool & rotation (recommended, out-of-git):** keep 1–3 pre-probed free slots in `~/.config/opencode/muscle-pool.json` without dirtying git. Re-running `npm run install:global` automatically preserves the active runtime pin across `~/.config/opencode/agents/{explorer,implementer,test-writer,debugger,verifier}.md`.
+2. **Runtime pool & rotation (recommended, out-of-git):** keep 1–8 pre-probed free slots in `~/.config/opencode/muscle-pool.json` without dirtying git. Re-running `npm run install:global` automatically preserves the active runtime pin across `~/.config/opencode/agents/{explorer,implementer,test-writer,debugger,verifier}.md`.
 3. `429` / provider-error → rotate to the next cooling-free slot via `node ~/.config/opencode/scripts/rotate-muscle.mjs` (or stop + escalate when all slots cool down); never substitute an unprobed model, never silently downgrade.
 4. Paid fallback = orchestrator's own model only (admission + explicit spend approval + ask-to-extend; secrets never free).
 
@@ -297,7 +297,7 @@ node ~/.config/opencode/scripts/rotate-muscle.mjs             # updates installe
 # (Or inside this repo: npm run switch:muscle -- --rotate --root /path/to/repo)
 ```
 
-Restart OpenCode after updating or rotating so sessions pick up the updated agent `model:` line. When free model availability changes later, just re-run step 1 with the new 1–3 slots — no git commit required.
+Restart OpenCode after updating or rotating so sessions pick up the updated agent `model:` line. When free model availability changes later, just re-run step 1 with the new 1–8 slots — no git commit required.
 
 ### R&D harness helpers (global install)
 

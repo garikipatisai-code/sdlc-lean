@@ -3318,6 +3318,7 @@ export const resolveNextFreeQuotaLink = resolveNextFreeLink;
 // --- Out-of-git runtime MUSCLE pool override (Phase B1) ---------------------
 export const RUNTIME_POOL_SCHEMA = 'sdlc-lean/muscle-pool@1';
 export const RUNTIME_POOL_MAX_BYTES = 16384;
+export const RUNTIME_POOL_MAX_SLOTS = 8;
 export const FREE_MUSCLE_RE = /^(opencode-go\/.+-(free|contributor)|console-openrouter2?\/.*:free)$/;
 const _RUNTIME_VARIANT_RE = /^[A-Za-z0-9_-]+$/;
 
@@ -3354,7 +3355,7 @@ export const loadRuntimeMusclePool = (env = process.env, explicitPath) => {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
     if (parsed.schema !== RUNTIME_POOL_SCHEMA) return null;
     if (parsed.auto_rotate_on_429 !== undefined && typeof parsed.auto_rotate_on_429 !== 'boolean') return null;
-    if (!Array.isArray(parsed.slots) || parsed.slots.length < 1 || parsed.slots.length > 3) return null;
+    if (!Array.isArray(parsed.slots) || parsed.slots.length < 1 || parsed.slots.length > RUNTIME_POOL_MAX_SLOTS) return null;
     const seenIds = new Set();
     const validatedSlots = [];
     const pins = [];

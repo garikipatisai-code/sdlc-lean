@@ -234,7 +234,7 @@ node scripts/spec-check.mjs approve docs/plans/<slug>.md --machine --envelope <e
 | `code-reviewer` | 4-pass diff review (read-only, `steps: 24`) |
 | `security-reviewer` | Exploitability-ranked findings (read-only, `steps: 24`) |
 
-Subagents inherit your configured model unless their frontmatter pins one; the five MUSCLE agents (`explorer`, `implementer`, `test-writer`, `debugger`, `verifier`) pin the canonical `MUSCLE_PIN` (`POOL[0][#VARIANT]`) or the active slot of `~/.config/opencode/muscle-pool.json`. Invoke one directly with `@explorer`
+Subagents inherit your configured model unless their frontmatter pins one; the five MUSCLE agents (`explorer`, `implementer`, `test-writer`, `debugger`, `verifier`) pin the canonical `MUSCLE_PIN` (`POOL[0][#VARIANT]`) or the active slot of `~/.config/opencode/muscle-pool.json`. All 9 subagents end with `"*_*"` MCP deny to avoid MCP schema bloat (`orchestrator` keeps `execute` open for domain MCP servers). Invoke one directly with `@explorer`
 or let a pipeline dispatch it.
 
 ## 6. Customize
@@ -281,8 +281,9 @@ Configure the pool, inspect it, and rotate when a provider hits `429`:
 # 1. Write ~/.config/opencode/muscle-pool.json (0o600) and sync installed MUSCLE agents (zero git diff)
 npm run switch:muscle -- --runtime \
   --pool 'opencode-go/iceman-contributor-free,opencode-go/beam-contributor#max' \
-  --probe-file /tmp/muscle-probe.json
+  --probe-file /tmp/muscle-probe.json --auto-rotate
 rm -f /tmp/muscle-probe.json
+# (--auto-rotate sets auto_rotate_on_429: true, preserved by default; --no-auto-rotate clears it)
 
 # Optional: reuse a <=24h probe catalog instead of --probe-file
 # npm run switch:muscle -- --runtime --pool '<s1>,<s2>' --probe-cache /tmp/probe-cache.json
@@ -316,6 +317,7 @@ node ~/.config/opencode/scripts/experiment-ledger.mjs list --dead-ends
 node ~/.config/opencode/scripts/code-outline.mjs outline path/to/file.py
 node ~/.config/opencode/scripts/code-outline.mjs anchor path/to/file.py --symbol MyClass.method
 node ~/.config/opencode/scripts/code-outline.mjs slice path/to/file.py --start 100 --end 160
+# Search & fast syntax gate: rg + ast-grep (never bare sg); ruff check --select E9,F63,F7,F82 + pyright for Python; node --check for JS/MJS
 
 # Primary-literature search (arXiv + OpenAlex, strict allowlist, zero API keys)
 node ~/.config/opencode/scripts/research/lit-search.mjs --query "sheaf hyperdimensional memory" --source both --limit 8
@@ -364,6 +366,7 @@ remove the plugin entry from `opencode.json` if you added one.
 | Plugin not loading | Check the file is `.opencode/plugins/sdlc-lean.js`; V2 needs the repo root to contain `index.js` only if installed as a package |
 | "failed to load plugin sdlc-lean" | Duplicate ID: same file in both `~/.config/opencode/plugins/` and `.opencode/plugins/` — remove the global copy when working inside this repo |
 | `sdlc.approve` missing from the palette | Confirm `.opencode/plugins/sdlc-lean-tui/` (or `~/.config/opencode/plugins/sdlc-lean-tui/`) contains `index.js`, `tui.js`, and `register.js`, then restart OpenCode. The part fails open, so the typed `/approve` still works |
+| `colab-mcp` fails building wheels on Python 3.14 | Pin Python `3.13` in `opencode.jsonc` (`uvx --python 3.13 ...`) |
 | Wrong pipeline chosen | Be explicit (`/bugfix …`) — free-text routing is model-dependent |
 
 ## 10. Develop / verify

@@ -167,10 +167,28 @@ test('T1 pins env-prefix stripping and /bin paths for secret readers', () => {
     '/bin/cat .env',
     '/usr/bin/grep -r x .env',
     'sudo /bin/cat .env',
+    'env -i cat .env',
+    'env -u FOO cat .env',
+    'sudo -u root cat .env',
+    'env --unset FOO cat .env',
+    'env --unset=FOO cat .env',
+    'env -C /tmp cat .env',
+    'sudo -E -H -n -S cat .env',
+    'command -- cat .env',
+    'sudo -u root env -i FOO=1 cat .env',
   ]) {
     assert.throws(() => plugin.checkSafety('bash', { command: cmd }), /sensitive/, cmd);
   }
-  for (const cmd of ['FOO=1 echo hi', 'env echo hi', 'sudo echo hi', '/bin/cat .env.example', 'cat src/index.ts']) {
+  for (const cmd of [
+    'FOO=1 echo hi',
+    'env echo hi',
+    'sudo echo hi',
+    'env -i node -v',
+    'sudo -u app ls',
+    'command -- ls',
+    '/bin/cat .env.example',
+    'cat src/index.ts',
+  ]) {
     plugin.checkSafety('bash', { command: cmd });
   }
 });

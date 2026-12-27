@@ -490,6 +490,36 @@ test('CLI approve checks the TTY before validating the plan', async (t) => {
   assert.equal(fs.existsSync(markerPath(root)), false);
 });
 
+test('CLI abandon requires a human TTY, preserves marker on refusal, and writes Human row on injected TTY', async (t) => {
+  const mod = await load();
+  const root = makeRepo();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const gate = mod.buildGate(root, 'docs/plans/plan.md');
+  mod.writeGate(root, gate);
+
+  const refused = run(['abandon', '--reason', 'scope changed'], root);
+  assert.equal(refused.status, 1, 'non-TTY abandon must refuse');
+  assert.match(refused.stderr, /tty-required/i);
+  assert.ok(fs.existsSync(markerPath(root)), 'refused abandon must keep the marker');
+  const auditFile = path.join(root, 'docs', 'audit-ledger.md');
+  assert.equal(fs.existsSync(auditFile), false, 'refused abandon must not write an audit row');
+
+  const logs = [];
+  const original = console.log;
+  console.log = (...args) => { logs.push(args.join(' ')); };
+  let code;
+  try {
+    code = mod.main(['--root', root, 'abandon', '--reason', 'scope changed'], { stdinTTY: true, stdoutTTY: true });
+  } finally {
+    console.log = original;
+  }
+  assert.equal(code, 0, logs.join('\n'));
+  assert.match(logs.join('\n'), /abandoned spec gate/i);
+  assert.equal(fs.existsSync(markerPath(root)), false, 'injected-TTY abandon must unlink the marker');
+  const ledger = fs.readFileSync(auditFile, 'utf8');
+  assert.match(ledger, /\| Human \| docs\/plans\/plan\.md \| abandoned \| scope changed \|/);
+});
+
 test('main with an injected TTY approves and prints the active gate', async (t) => {
   const mod = await load();
   const root = makeRepo();

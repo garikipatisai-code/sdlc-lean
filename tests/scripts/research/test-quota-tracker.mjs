@@ -270,6 +270,28 @@ test('ledger IO rejects symlink-escape paths (O_NOFOLLOW/realpath containment)',
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('ledger IO rejects symlinked parent directory escaping temp root', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sdlc-ledger-proot-'));
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'sdlc-ledger-pout-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+
+  const outLedger = path.join(outside, 'ledger.json');
+  const outHandoff = path.join(outside, 'handoff.json');
+  const ledger = setup();
+  const handoff = phase.buildHandoff(setup({ deadlineMinutes: 120 }), { nextAction: 'n', now: at(1) });
+  await phase.saveLedger(outLedger, ledger);
+  await phase.writeHandoff(outHandoff, handoff);
+
+  const linkDir = path.join(root, 'escaped');
+  fs.symlinkSync(outside, linkDir, 'dir');
+
+  await assert.rejects(phase.saveLedger(path.join(linkDir, 'new-ledger.json'), ledger), /symlink path refused \(escape\/ELOOP\)/);
+  await assert.rejects(phase.loadLedger(path.join(linkDir, 'ledger.json')), /symlink path refused \(escape\/ELOOP\)/);
+  await assert.rejects(phase.writeHandoff(path.join(linkDir, 'new-handoff.json'), handoff), /symlink path refused \(escape\/ELOOP\)/);
+  await assert.rejects(phase.readHandoff(path.join(linkDir, 'handoff.json')), /symlink path refused \(escape\/ELOOP\)/);
+});
+
 test('closePhase asserts no secrets in reason/evidence (runtime + persisted)', async () => {
   const secret = `sk-${'A'.repeat(20)}`;
   // reason

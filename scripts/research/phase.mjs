@@ -2056,22 +2056,32 @@ export function buildHandoff(ledger, input = {}) {
 const O_NOFOLLOW = constants.O_NOFOLLOW ?? 0;
 
 const containLedgerPath = async (file, kind) => {
+  const errCode = kind === 'handoff' ? 'handoff-unreadable' : 'ledger-unreadable';
   const abs = path.resolve(String(file ?? ''));
-  if (!abs) reject(kind === 'handoff' ? 'handoff-unreadable' : 'ledger-unreadable', 'empty path');
-  // Reject symlink target/leaf (TOCTOU hardening: lstat witness + O_NOFOLLOW at open/write)
-  let lst = null;
-  try {
-    lst = await lstat(abs);
-  } catch (err) {
-    if (err?.code !== 'ENOENT') {
-      // realpath containment on existing ancestor chain
+  if (!abs) reject(errCode, 'empty path');
+  // Walk every existing ancestor of abs via lstat: refuse if any path component
+  // is a symlink (TOCTOU hardening: parent-chain lstat witness + O_NOFOLLOW at open/write).
+  let cur = abs;
+  while (true) {
+    let lst = null;
+    try {
+      lst = await lstat(cur);
+    } catch (err) {
+      if (err?.code === 'ELOOP') {
+        reject(errCode, 'symlink path refused (escape/ELOOP)');
+      }
+      lst = null;
     }
-    lst = null;
+    if (lst && lst.isSymbolicLink()) {
+      reject(errCode, 'symlink path refused (escape/ELOOP)');
+    }
+    const parent = path.dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
   }
-  if (lst && lst.isSymbolicLink()) {
-    reject(kind === 'handoff' ? 'handoff-unreadable' : 'ledger-unreadable', 'symlink path refused (escape/ELOOP)');
-  }
-  // Realpath containment: resolve nearest existing ancestor, ensure no symlink escape via components
+  // Realpath containment: resolve nearest existing ancestor, ensure paths
+  // lexically under root do not escape realRoot and external paths (e.g. /tmp
+  // in tests) did not redirect away from their lexical location.
   const root = path.resolve(process.cwd());
   let realRoot;
   try { realRoot = await realpath(root); } catch { realRoot = root; }
@@ -2091,11 +2101,16 @@ const containLedgerPath = async (file, kind) => {
     const remainder = path.relative(ancestor, abs);
     realTarget = remainder ? path.join(realAncestor, remainder) : realAncestor;
   }
-  const relReal = path.relative(realRoot, realTarget);
-  // Allow paths inside cwd containment; for absolute paths outside cwd (e.g. /tmp in tests),
-  // still reject only if the path itself traversed symlinks to a different location than lexical.
-  // The key security property is symlink rejection (O_NOFOLLOW/lstat) - containment to cwd is best-effort.
-  void relReal;
+  const relLex = path.relative(root, abs);
+  const underRootLex = !relLex.startsWith('..') && !path.isAbsolute(relLex);
+  if (underRootLex) {
+    const relReal = path.relative(realRoot, realTarget);
+    if (relReal.startsWith('..') || path.isAbsolute(relReal)) {
+      reject(errCode, 'symlink path refused (escape/ELOOP)');
+    }
+  } else if (realTarget !== abs) {
+    reject(errCode, 'symlink path refused (escape/ELOOP)');
+  }
   return abs;
 };
 

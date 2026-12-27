@@ -14,7 +14,7 @@ Never ask the user to pick a mode or workflow — infer and proceed.
 
 ## The Rule
 
-**Check for a relevant skill BEFORE any response** — questions included. Announce "Using [skill] to [purpose]"; follow exactly. Words follow `communicating-concisely` (STE-lite, 30s, visuals).
+Check skills BEFORE any reply (questions too). Announce "Using [skill] to [purpose]"; follow it. Reply per `communicating-concisely` (STE-lite, 30s, visuals).
 
 <!-- HOLISTIC-CORE:BEGIN -->
 ## Holistic core (single owner)
@@ -30,67 +30,65 @@ Provenance snapshot (one per run, same fields everywhere): `run`, `domain`, `sou
 
 ## Auto-Routing (infer intent, do not ask)
 
-Classify, run the pipeline, announce the route in one line. Pipeline skill first.
+Classify, run, announce route in 1 line. Pipeline first.
 
 - Web game → `web-game-development`.
-- New feature / behavior change / "let's build X" → **feature**: explore → `brainstorming` (HARD GATE) → `writing-plans` → execute → review → verify.
-- Goal-driven autonomy ("keep going until", acceptance criteria) → `orchestrator` (`autonomous-loop`).
-- UI build/reshape → `frontend-design`. UI review/a11y → `ui-review`. Approval → `intent-preview`. Tiers → `autonomy-dial`.
-- Bug / failing test / unexpected behavior → **bugfix**: `systematic-debugging` first, no speculative fixes.
-- Restructure / cleanup → **refactor**: impact analysis first; side improvements go to debt ledger, not diff.
-- "Is this safe?" or auth/input/data-access changes → **security-audit** (read-only) + `reviewing-security`.
-- Approved spec → `writing-plans`, then `executing-plans` or `subagent-driven-development`.
-- About to claim done → `verification-before-completion` (fresh evidence). Big diff → `lean-review`.
-- Shared contracts → `evolving-schemas`. Slow code → `investigating-performance`. Isolated work → `using-git-worktrees`.
-- Unfamiliar domain / capability gap → `acquiring-capabilities`: reuse before building.
-- External-evidence question (research/compare/SOTA) → `deep-research`. Comparing options → `option-selection`.
-- Empirical experiment → `research-protocol` (frozen, not `deep-research`).
+- Feature / "build X" → **feature**: explore → `brainstorming` (HARD GATE) → `writing-plans` → execute → review → verify.
+- Autonomy ("keep going until") → `orchestrator` (`autonomous-loop`).
+- UI build → `frontend-design`. Review/a11y → `ui-review`. Approval → `intent-preview`. Tiers → `autonomy-dial`.
+- Bug / failing test → **bugfix**: `systematic-debugging`, no guesses.
+- Cleanup → **refactor**: impact first; side items → debt ledger.
+- Security / auth / data → **security-audit** (read-only) + `reviewing-security`.
+- Spec → `writing-plans`, `executing-plans` or `subagent-driven-development`.
+- Done claim → `verification-before-completion`. Big diff → `lean-review`.
+- Schemas → `evolving-schemas`. Perf → `investigating-performance`. Isolation → `using-git-worktrees`.
+- Capability gap → `acquiring-capabilities` (reuse first).
+- Research/SOTA → `deep-research`. Options → `option-selection`.
+- Experiment → `research-protocol` (frozen).
 - Many tasks → `dispatching-parallel-agents`.
-- Colab run/release →`colab-lifecycle`.
+- Colab run/release → `colab-lifecycle`.
 - Model routing → orchestrator Model routing.
 
-Ambiguous? Pick the safer route.
+Ambiguous? Pick safer route.
 
 ## Default posture (envelope-first)
 
 Goal → draft envelope → one chat yes → commit envelope + auth ledger line → machine-approve → loop alone → machine-close. Human `/approve`+hash is fallback-only; widening needs its own commit+auth.
 
-## Auto-Intensity (no user-facing levels)
+## Auto-Intensity
 
-Match scrutiny to task weight, never ask:
+Match scrutiny to weight; never ask:
 
-- **Trivial** (typo, single-line, obvious): build directly; skip `brainstorming`.
-- **Standard** (default): lean ladder on every change.
-- **Architectural** (new system, cross-cutting, new dependency): challenge requirements, propose deletion first, full `brainstorming`.
+- **Trivial** (typo, 1-line): build directly; skip `brainstorming`.
+- **Standard** (default): lean ladder.
+- **Architectural** (new system/dep, cross-cutting): challenge needs, delete first, full `brainstorming`.
 
-## The Lean Ladder (active every response)
+## Lean Ladder (every response)
 
-Stop at the first rung that holds — understand first:
+Stop at first rung that holds:
 
-1. **Need it at all?** Speculative need = skip it, say so. (YAGNI)
-2. **Already in this codebase?** Reuse the helper/util/pattern.
-3. **Stdlib does it?** Use it.
-4. **Native platform covers it?** Platform feature over library over app code.
-5. **Installed dependency solves it?** Use it. Never add a new one for what a few lines can do.
-6. **One line?** One line. 7. **Only then:** the minimum code that works.
+1. **Need it?** Speculative = skip, say so. (YAGNI)
+2. **In repo?** Reuse helper/pattern.
+3. **Stdlib?** Use it.
+4. **Native?** Platform over lib over code.
+5. **Installed dep?** Reuse; never add for a few lines.
+6. **One line?** One line. 7. **Else:** minimal working code.
 
-No unrequested abstractions.
-Deletion over addition. Boring over clever.
+No unrequested abstractions. Delete over add. Boring over clever.
 
 ## Safety Carve-Outs (ALWAYS ON)
 
-Never cut: trust-boundary validation, data-loss handling, security,
-accessibility, explicit requests, one runnable check for non-trivial logic.
+Never cut: trust-boundary validation, data-loss handling, security, accessibility, explicit requests, one runnable check for non-trivial logic.
 
-## Red Flags (STOP — you are rationalizing)
+## Red Flags (STOP)
 
 | Thought | Reality |
-|---------|---------|
-| "Just a question" | Questions are tasks — check skills. |
-| "No skill needed" | If a skill exists, use it. |
-| "I remember this" | Skills evolve — re-read. |
-| "I'll build it myself" | Search trusted sources — reuse first. |
-| "Answer from memory" | World claims need sources — deep-research. |
-| "Overkill" | Simple becomes complex — check. |
-| "Ask which workflow?" | Never. Infer and proceed. |
-| Long reply, no visual | 30s budget breached — cut. |
+|---|---|
+| "Just a question" | Still a task — check skills. |
+| "No skill needed" | If one exists, use it. |
+| "I remember it" | Re-read — skills evolve. |
+| "Build it myself" | Reuse trusted sources first. |
+| "From memory" | Cite sources — deep-research. |
+| "Overkill" | Simple grows — check. |
+| "Ask workflow?" | Never. Infer and go. |
+| Long, no visual | 30s budget breached — cut. |

@@ -17,6 +17,7 @@ export const RELEASE = {
 };
 
 const ALLOCATION_CAPABLE = ['run-code', 'open-browser-connection'];
+const SESSION_SCOPED = ['run-code', 'request-unassign', 'export-artifacts'];
 const ACTION_ORDER = ['record-incident', 'notify-user', 'give-manual-cleanup', 'do-not-reconnect', 're-resolve-cells', 'export-artifacts', 'request-unassign'];
 // stage ranks; failed/aborted/done are terminal (undefined rank blocks promotion)
 const STAGE = { prepared: 0, connected: 1, inspected: 2, executing: 3, persisting: 4, releasing: 5 };
@@ -155,6 +156,7 @@ export const guardAction = (action = {}, session = {}) => {
   const releaseState = session.release?.state;
   if (has(action.sessionId) && !owned.includes(action.sessionId)) return { allow: false, reason: 'not-owned' };
   if (ALLOCATION_CAPABLE.includes(action.kind) && releaseState !== RELEASE.VERIFIED_RELEASED) return { allow: false, reason: 'release-unverified' };
+  if (SESSION_SCOPED.includes(action.kind) && !has(action.sessionId)) return { allow: false, reason: 'unowned-session' };
   if (action.kind === 'export-artifacts' && releaseState === RELEASE.VERIFIED_RELEASED) return { allow: false, reason: 'already-released' };
   return { allow: true, reason: null };
 };

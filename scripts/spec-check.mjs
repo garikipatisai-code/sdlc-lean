@@ -2107,6 +2107,7 @@ export const main = (argv = process.argv.slice(2), io = {}) => {
         console.log('no active spec gate');
         return 0;
       }
+      humanApproval({ stdinTTY, stdoutTTY });
       const at = new Date().toISOString();
       const safePlan = String(gate.plan).replace(/\r?\n/g, ' ').replace(/\|/g, '\\|').trim();
       const safeReason = reason.replace(/\r?\n/g, ' ').replace(/\|/g, '\\|').trim();

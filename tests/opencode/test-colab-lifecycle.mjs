@@ -211,6 +211,20 @@ test('10. unrelated/foreign sessions are refused', () => {
   );
   assert.equal(g.allow, false);
   assert.equal(g.reason, 'not-owned');
+
+  // session-scoped actions require a non-empty owned sessionId (D-046)
+  const active = { ownedSessionIds: ['s1'], release: { state: RELEASE.REQUESTED } };
+  const released = { ownedSessionIds: ['s1'], release: { state: RELEASE.VERIFIED_RELEASED } };
+  for (const sid of [undefined, null, '']) {
+    assert.deepEqual(guardAction({ kind: 'export-artifacts', sessionId: sid }, active), { allow: false, reason: 'unowned-session' });
+    assert.deepEqual(guardAction({ kind: 'request-unassign', sessionId: sid }, active), { allow: false, reason: 'unowned-session' });
+    assert.deepEqual(guardAction({ kind: 'run-code', sessionId: sid }, released), { allow: false, reason: 'unowned-session' });
+  }
+  assert.deepEqual(guardAction({ kind: 'export-artifacts', sessionId: 'foreign' }, active), { allow: false, reason: 'not-owned' });
+  assert.deepEqual(guardAction({ kind: 'request-unassign', sessionId: 'foreign' }, active), { allow: false, reason: 'not-owned' });
+  // non-session-scoped read/notify actions remain allowed without sessionId
+  assert.equal(guardAction({ kind: 'read-status' }, active).allow, true);
+  assert.equal(guardAction({ kind: 'notify-user' }, active).allow, true);
 });
 
 test('11. stale cell ids after runtime reload require re-resolution', () => {

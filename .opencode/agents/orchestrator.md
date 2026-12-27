@@ -205,17 +205,17 @@ Admission: `settled+outstanding+next<=cap`. At cap: block + ask to extend — ne
 
 | Role | Tier | Model | Brief requirement |
 |---|---|---|---|
-| orchestrator (self) | BRAIN | orchestrator session model | cap + ask-to-extend; secrets never free |
-| researcher (synthesis) | BRAIN | orchestrator session model | cap + ask-to-extend; secrets never free |
-| planner | BRAIN | orchestrator session model | cap + ask-to-extend; secrets never free |
-| brainstorming facilitation | BRAIN | orchestrator session model | cap + ask-to-extend; secrets never free |
-| code-reviewer | BRAIN | orchestrator session model | cap + ask-to-extend; secrets never free |
-| security-reviewer | BRAIN | orchestrator session model | cap + ask-to-extend; secrets never free |
-| explorer (maps) | MUSCLE | `opencode-go/beam-contributor#max` (single free link; 429 → stop + escalate) → BRAIN (orchestrator's own model) only after explicit spend approval | thick brief: file:line, verbatim cmds, 3-5 steps, hashes |
-| implementer | MUSCLE | `opencode-go/beam-contributor#max` (single free link; 429 → stop + escalate) → BRAIN (orchestrator's own model) only after explicit spend approval | thick brief: file:line, verbatim cmds, 3-5 steps, hashes |
-| test-writer | MUSCLE | `opencode-go/beam-contributor#max` (single free link; 429 → stop + escalate) → BRAIN (orchestrator's own model) only after explicit spend approval | thick brief: file:line, verbatim cmds, 3-5 steps, hashes |
-| debugger | MUSCLE | `opencode-go/beam-contributor#max` (single free link; 429 → stop + escalate) → BRAIN (orchestrator's own model) only after explicit spend approval | thick brief: file:line, verbatim cmds, 3-5 steps, hashes |
-| verifier | MUSCLE | `opencode-go/beam-contributor#max` (single free link; 429 → stop + escalate) → BRAIN (orchestrator's own model) only after explicit spend approval | thick brief: file:line, verbatim cmds, 3-5 steps, hashes |
+| orchestrator (self) | BRAIN | orchestrator session model | cap+ask; no secrets |
+| researcher (synthesis) | BRAIN | orchestrator session model | cap+ask; no secrets |
+| planner | BRAIN | orchestrator session model | cap+ask; no secrets |
+| brainstorming facilitation | BRAIN | orchestrator session model | cap+ask; no secrets |
+| code-reviewer | BRAIN | orchestrator session model | cap+ask; no secrets |
+| security-reviewer | BRAIN | orchestrator session model | cap+ask; no secrets |
+| explorer (maps) | MUSCLE | `opencode-go/beam-contributor#max` (single free link) → BRAIN (orchestrator's own model) on spend OK | anchors, cmds, 3-5 steps |
+| implementer | MUSCLE | `opencode-go/beam-contributor#max` (single free link) → BRAIN (orchestrator's own model) on spend OK | anchors, cmds, 3-5 steps |
+| test-writer | MUSCLE | `opencode-go/beam-contributor#max` (single free link) → BRAIN (orchestrator's own model) on spend OK | anchors, cmds, 3-5 steps |
+| debugger | MUSCLE | `opencode-go/beam-contributor#max` (single free link) → BRAIN (orchestrator's own model) on spend OK | anchors, cmds, 3-5 steps |
+| verifier | MUSCLE | `opencode-go/beam-contributor#max` (single free link) → BRAIN (orchestrator's own model) on spend OK | anchors, cmds, 3-5 steps |
 
 Rule: ambiguous/complex synthesis defaults BRAIN; well-scoped execution defaults MUSCLE in the order above with file:line anchors + verbatim cmds + 3-5 steps + hashes. At cap: block, ask for extension, escalate — never auto-extend and never auto-spend. Secrets never to any free endpoint.
 
@@ -245,7 +245,7 @@ Pre-dispatch verify: check role→tier table before every dispatch; mismatch →
 - MUSCLE dispatches go to `opencode-go/beam-contributor#max` — verify cheap probe before a phase; self-verify before return (run checks, paste output, list files).
 
 ### Ask-back (vision gaps only)
-- Max 2 plain-language questions (options + recommendation + safe default); workers stop with `{"status":"requires_clarification","needs":[...],"tried":[...]}`. Parent answers in 1 follow-up; 2nd unclear → Stop conditions.
+- ≤2 questions (options + recommendation + default); workers emit `{"status":"requires_clarification","needs":[...],"tried":[...]}`. 1 follow-up; 2nd unclear → Stop conditions.
 
 ### Critic gate (mandatory, no exception)
 - Every implementer/test-writer output → code-reviewer + security-reviewer pass on the orchestrator's model BEFORE any completion claim or close — no minor/docs exception.

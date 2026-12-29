@@ -2,3 +2,4 @@
 .planning/
 node_modules/
 .sdlc/
+request-logs-*.json

@@ -303,10 +303,10 @@ npm run muscle -- select                          # promote to highest-ranked re
 npm run muscle -- exhaust active                  # mark daily_exhausted until UTC reset and rotate
 npm run muscle -- clear all                       # reset cooling/exhausted locks and strikes
 npm run muscle -- set-tier 0 1 --reset-hour 0     # set tier (1..3), reset hour (0..23), optional --daily-cap
-# Header-less 429s escalate 5m -> 30m -> next UTC reset; Turn-1 root sessions auto-promote when locks expire.
+# Header-less 429s escalate 5m -> 30m -> next UTC reset; X-RateLimit-Reset / retryAfterMs / Retry-After (>=30m) fail fast on strike 1; Turn-1 root sessions auto-promote when locks expire.
 ```
 
-OpenCode hot-reloads updated `~/.config/opencode/agents/*.md` automatically on live `429` retry-hook rotation (restart OpenCode once after installing new plugin hooks). When free model availability changes later, just re-run step 1 with the new 1–8 slots — no git commit required.
+OpenCode hot-reloads updated `~/.config/opencode/agents/*.md` automatically on live `429` retry-hook rotation (restart OpenCode once after installing new plugin hooks). Inside this repo, repo-local `.opencode/agents/*.md` shadows the global pool so git stays clean; external repos use `~/.config/opencode/muscle-pool.json`. When free model availability changes later, just re-run step 1 with the new 1–8 slots — no git commit required.
 
 ### R&D harness helpers (global install)
 
@@ -333,6 +333,9 @@ node ~/.config/opencode/scripts/research/lit-search.mjs --query "sheaf hyperdime
 
 # Zero-spend read-only OpenCode session retrospective (node:sqlite / python3 ?mode=ro)
 node ~/.config/opencode/scripts/session-retro.mjs --limit 5
+
+# Check newer upstream OpenCode releases against adopted features
+node ~/.config/opencode/scripts/opencode-upgrade.mjs
 ```
 
 Optional cross-family milestone spot-critic (`spec`/`release` gates only, zero auto-spend): create `~/.config/opencode/critic-override.json` (`0o600`):

@@ -201,6 +201,9 @@ export const installGlobal = ({ repo = repoRoot, target = defaultTarget() } = {}
           syncInstalledMuscleAgents(target, activePin);
           summary.runtimePin = activePin;
         }
+      } else {
+        summary.runtimePoolInvalid = true;
+        console.warn(`[sdlc-lean] WARNING: ${poolPath} failed validation and was ignored; installed MUSCLE agents reset to static POOL pin`);
       }
     }
   } catch (err) {

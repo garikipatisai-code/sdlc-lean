@@ -48,3 +48,39 @@ for (const { account, id } of DUAL_PINS) {
 test('parseMuscleSpec rejects non-allowed account', () => {
   assert.throws(() => switcher.parseMuscleSpec('console-openrouter3/baidu/ernie-5.5-flash-preview:free'), /not-allowed|invalid/i);
 });
+
+test('console-nvidia Nemotron #high accepted; safety-guard and non-nemotron rejected', () => {
+  const id = 'console-nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b';
+  const pin = `${id}#high`;
+  const parsed = switcher.parseMuscleSpec(pin);
+  assert.deepEqual(parsed, {
+    bareId: id,
+    account: 'console-nvidia',
+    variant: 'high',
+    variants: 'high',
+    pin,
+  });
+  const res = plugin.probePinnedModel([{
+    id,
+    cost: { input: 0, output: 0 },
+    capabilities: { tools: true, tool_call: true, text: true, reasoning: true },
+  }], { targetId: pin, allowUnpinned: true });
+  assert.equal(res.ok, true, `expected ok for ${pin}: ${res.reason}`);
+  assert.equal(res.allowed, true);
+  assert.equal(res.costZero, true);
+  assert.equal(res.toolCall, true);
+  assert.equal(res.capsProven, true);
+
+  assert.throws(
+    () => switcher.parseMuscleSpec('console-nvidia/nvidia/llama-3.1-nemotron-safety-guard-8b-v3'),
+    /not-allowed|invalid|non-free/i,
+  );
+  assert.throws(
+    () => switcher.parseMuscleSpec('console-nvidia/nvidia/nemotron-3-safety-guard'),
+    /not-allowed|invalid|non-free/i,
+  );
+  assert.throws(
+    () => switcher.parseMuscleSpec('console-nvidia/poolside/laguna-xs-2.1'),
+    /not-allowed|invalid|non-free/i,
+  );
+});

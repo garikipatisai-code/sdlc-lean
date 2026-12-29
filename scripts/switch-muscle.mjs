@@ -102,7 +102,7 @@ export const parseMuscleSpec = (rawSpec, rawVariants = '') => {
     throw new Error(`Denied MUSCLE model: ${bareId}`);
   }
   if (!isQualifiedModelId(bareId) || !FREE_MUSCLE_RE.test(bareId)) {
-    throw new Error(`Invalid or non-free MUSCLE model id (opencode-go/*-(free|contributor) or console-openrouter2?/*:free required): ${bareId}`);
+    throw new Error(`Invalid or non-free MUSCLE model id (opencode-go/*-(free|contributor), console-openrouter2?/*:free, or console-nvidia/nvidia/nemotron-* required): ${bareId}`);
   }
 
   let variants = variant;

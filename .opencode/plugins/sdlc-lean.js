@@ -2535,7 +2535,7 @@ export const MUSCLE_VARIANTS = 'low|medium|high|xhigh|max';
 export const MUSCLE_PIN = MUSCLE_VARIANT ? `${POOL[0]}#${MUSCLE_VARIANT}` : POOL[0];
 export const FALLBACK = null; // dynamic via resolveFallback(sessionModel, account); no hardcoded model
 export const QUOTA_FALLBACK = FALLBACK; // alias kept in sync with scripts/research/phase.mjs (null, no hardcoded model)
-export const ACCOUNTS = Object.freeze(['console-openrouter', 'console-openrouter2', 'opencode-go']);
+export const ACCOUNTS = Object.freeze(['console-openrouter', 'console-openrouter2', 'console-nvidia', 'opencode-go']);
 // Denylist normalization (HIGH audit): strip #variant, :variant, and trailing
 // -free/-contributor before the exact base compare so suffixed paid IDs
 // (*-free/*-contributor) cannot bypass. Only -free/-contributor are
@@ -2628,6 +2628,8 @@ export const isQualifiedModelId = (id) => {
     if (!rest.endsWith(':free')) return false;
   } else if (prefix === 'opencode-go') {
     if (!rest.endsWith('-free') && !rest.endsWith('-contributor')) return false;
+  } else if (prefix === 'console-nvidia') {
+    if (!/^nvidia\/nemotron-[a-z0-9._-]+$/.test(rest) || /safety-guard/i.test(rest)) return false;
   }
   return true;
 };
@@ -3306,6 +3308,57 @@ const _normalizeModelRef = (raw) => {
   return '';
 };
 
+const MAX_DAILY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+const _getHeaderCI = (headers, name) => {
+  if (!headers || typeof headers !== 'object' || Array.isArray(headers)) return undefined;
+  const target = name.toLowerCase();
+  for (const [k, v] of Object.entries(headers)) {
+    if (String(k).toLowerCase() === target) return v;
+  }
+  return undefined;
+};
+
+const _parseResetEpochMs = (raw) => {
+  if (raw === undefined || raw === null || raw === '') return NaN;
+  const n = typeof raw === 'number' ? raw : Number(String(raw).trim());
+  if (!Number.isFinite(n) || n <= 0) return NaN;
+  if (n > 1e12) return Math.floor(n);
+  if (n > 1e9) return Math.floor(n * 1000);
+  return NaN;
+};
+
+const _parseRateLimitInfo = (err, nowMs = Date.now()) => {
+  const defaultUntil = nowMs + DEFAULT_COOLDOWN_MS;
+  if (!err || typeof err !== 'object' || Array.isArray(err)) {
+    return { cooldownUntilMs: defaultUntil, dailyExhausted: false };
+  }
+  let bodyObj = null;
+  const rawBody = err.response && typeof err.response === 'object' ? err.response.body : undefined;
+  if (rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody)) {
+    bodyObj = rawBody;
+  } else if (typeof rawBody === 'string' && rawBody.trim().startsWith('{')) {
+    try { bodyObj = JSON.parse(rawBody); } catch { bodyObj = null; }
+  }
+  const bodyErr = bodyObj && typeof bodyObj.error === 'object' && !Array.isArray(bodyObj.error) ? bodyObj.error : null;
+  const meta = bodyErr && typeof bodyErr.metadata === 'object' && !Array.isArray(bodyErr.metadata) ? bodyErr.metadata : null;
+  const metaHeaders = meta && typeof meta.headers === 'object' && !Array.isArray(meta.headers) ? meta.headers : null;
+  const respHeaders = err.response && typeof err.response === 'object' ? err.response.headers : null;
+  const msg = `${typeof err.message === 'string' ? err.message : ''} ${typeof bodyErr?.message === 'string' ? bodyErr.message : ''}`;
+  const limitSource = typeof meta?.limit_source === 'string' ? meta.limit_source : '';
+  const remaining = _getHeaderCI(metaHeaders, 'x-ratelimit-remaining') ?? _getHeaderCI(respHeaders, 'x-ratelimit-remaining');
+  const rawReset = _getHeaderCI(metaHeaders, 'x-ratelimit-reset') ?? _getHeaderCI(respHeaders, 'x-ratelimit-reset');
+  const resetMs = _parseResetEpochMs(rawReset);
+  const dailyExhausted = /free-models-per-day/i.test(msg)
+    || limitSource === 'openrouter_free_tier_daily'
+    || (String(remaining ?? '').trim() === '0' && Number.isFinite(resetMs) && resetMs > defaultUntil);
+  let cooldownUntilMs = defaultUntil;
+  if (Number.isFinite(resetMs) && resetMs > nowMs) {
+    cooldownUntilMs = Math.min(Math.max(resetMs, defaultUntil), nowMs + MAX_DAILY_COOLDOWN_MS);
+  }
+  return { cooldownUntilMs, dailyExhausted };
+};
+
 // Hook helper: 429/provider-error only → cooldown + ledger, fail-open.
 // Billing codes never trigger. Never throws.
 export const recordCooldownOnFailure = (event, root, env = process.env) => {
@@ -3354,7 +3407,8 @@ export const recordCooldownOnFailure = (event, root, env = process.env) => {
     }
     const dir = typeof root === 'string' && root ? path.join(root, '.sdlc') : _defaultCooldownDir();
     if (!dir) return { handled: false };
-    const cooldownUntil = new Date(Date.now() + 5 * 60_000).toISOString();
+    const { cooldownUntilMs, dailyExhausted } = _parseRateLimitInfo(candidate && typeof candidate === 'object' ? candidate : err);
+    const cooldownUntil = new Date(cooldownUntilMs).toISOString();
     const coolRow = { type: 'cooldown', cooldown_until: cooldownUntil, circuit: 'OPEN' };
     if (safeModel) coolRow.model = safeModel;
     if (safeAccount) coolRow.account = safeAccount;
@@ -3365,6 +3419,7 @@ export const recordCooldownOnFailure = (event, root, env = process.env) => {
       ledgerRow.outcome = 'cooldown';
       appendLedger(dir, ledgerRow);
     }
+    const extraDaily = dailyExhausted ? { dailyExhausted: true } : {};
     try {
       const failedId = safeModel || (rawStr ? rawStr.split('#')[0] : null);
       if (failedId) {
@@ -3388,7 +3443,7 @@ export const recordCooldownOnFailure = (event, root, env = process.env) => {
             try {
               _autoRotateRuntimePoolSync(env, rt, nextSlot);
               console.error(`[sdlc-lean] cooldown recorded for ${failedId}; auto-rotated MUSCLE pin -> ${nextSlot}`);
-              return { handled: true, cooledUntil: cooldownUntil, escalated: true, rotatedTo: nextSlot };
+              return { handled: true, cooledUntil: cooldownUntil, escalated: true, rotatedTo: nextSlot, ...extraDaily };
             } catch {
               console.error(`[sdlc-lean] cooldown recorded for ${failedId}; run: node ~/.config/opencode/scripts/rotate-muscle.mjs (next: ${nextSlot})`);
             }
@@ -3402,7 +3457,7 @@ export const recordCooldownOnFailure = (event, root, env = process.env) => {
     } catch {
       // fail-open: never break cooldown recording
     }
-    return { handled: true, cooledUntil: cooldownUntil, escalated: true };
+    return { handled: true, cooledUntil: cooldownUntil, escalated: true, ...extraDaily };
   } catch {
     return { handled: false };
   }
@@ -3546,7 +3601,7 @@ export const resolveNextFreeQuotaLink = resolveNextFreeLink;
 export const RUNTIME_POOL_SCHEMA = 'sdlc-lean/muscle-pool@1';
 export const RUNTIME_POOL_MAX_BYTES = 16384;
 export const RUNTIME_POOL_MAX_SLOTS = 8;
-export const FREE_MUSCLE_RE = /^(opencode-go\/.+-(free|contributor)|console-openrouter2?\/.*:free)$/;
+export const FREE_MUSCLE_RE = /^(opencode-go\/.+-(free|contributor)|console-openrouter2?\/.*:free|console-nvidia\/nvidia\/nemotron-(?!.*safety-guard)[a-z0-9._-]+)$/;
 const _RUNTIME_VARIANT_RE = /^[A-Za-z0-9_-]+$/;
 
 export const resolveRuntimePoolPath = (env = process.env) => {
@@ -4167,7 +4222,7 @@ export const probePinnedModel = (input, opts = {}) => {
   const failProbe = (reason) => ({ ok: false, allowed: false, id: targetBare, reason, costZero: false, toolCall: false, capsProven: false });
   try {
     const allowedTarget = options.allowUnpinned === true
-      ? (isSafeModel(targetBare) && /^(opencode-go\/.+-(free|contributor)|console-openrouter2?\/.*:free)$/.test(targetBare))
+      ? (isSafeModel(targetBare) && FREE_MUSCLE_RE.test(targetBare))
       : POOL.indexOf(targetBare) !== -1;
     if (!targetBare || isSecretLike(targetBare) || isDeniedModel(targetBare) || !allowedTarget) {
       return failProbe('probe-target-denied');
@@ -4806,13 +4861,17 @@ async function setup(ctx) {
   } catch (err) {
     console.error('[sdlc-lean] compaction hook registration failed:', err);
   }
-  // Live 429 cooldown & auto-rotation: OpenCode 2.6.7 fires session.retry on
+  // Live 429 cooldown & auto-rotation: OpenCode 2.6.7+ fires session.retry on
   // provider rate-limits with { sessionID, agent, model, error, attempt }.
-  // Never mutate event.decision; leave host retry policy untouched.
+  // Only short-circuit event.decision.retry on hard daily exhaustion; leave
+  // transient retry policy untouched.
   try {
     await ctx.session.hook('retry', async (event) => {
       try {
-        recordCooldownOnFailure(event, root);
+        const res = recordCooldownOnFailure(event, root);
+        if (res?.dailyExhausted === true && event && event.decision && typeof event.decision === 'object') {
+          event.decision.retry = false;
+        }
       } catch (err) {
         console.error('[sdlc-lean] retry cooldown hook failed:', err);
       }

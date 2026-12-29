@@ -385,3 +385,21 @@ test('global-installed rotate-muscle.mjs resolves sibling plugin and rotates ins
   assert.equal(parsed.nextPin, 'opencode-go/subq-savant-1.4-free#max');
   assert.match(fs.readFileSync(path.join(target, 'agents', 'implementer.md'), 'utf8'), /model: opencode-go\/subq-savant-1\.4-free#max/);
 });
+
+test('installGlobal flags invalid muscle-pool.json instead of silently ignoring it', (t) => {
+  const target = mkTmp('sdlc-rt-invalid-');
+  t.after(() => fs.rmSync(target, { recursive: true, force: true }));
+  fs.writeFileSync(
+    path.join(target, 'muscle-pool.json'),
+    JSON.stringify({
+      schema: 'sdlc-lean/muscle-pool@1',
+      updated_at: '2026-12-29T00:00:00.000Z',
+      active_index: 0,
+      slots: [{ id: 'evil-provider/foo-free', variant: '', variants: '', probe_ok: true }],
+    }),
+    { mode: 0o600 },
+  );
+  const summary = mod.installGlobal({ repo: mod.repoRoot, target });
+  assert.equal(summary.runtimePoolInvalid, true);
+  assert.equal(summary.runtimePin, undefined);
+});

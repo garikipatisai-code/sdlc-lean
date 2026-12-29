@@ -40,6 +40,10 @@ test('session-model resolve: allowlisted session returned', () => {
   assert.deepEqual(phase.resolveQuotaFallback({ sessionModel: m, sessionAccount: 'opencode-go' }), { model: m, account: 'opencode-go' });
   const q = 'opencode-go/foo-contributor';
   assert.deepEqual(phase.resolveQuotaFallback(q), { model: q, account: 'opencode-go' });
+  const nv = 'console-nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b';
+  assert.deepEqual(phase.resolveQuotaFallback(nv), { model: nv, account: 'console-nvidia' });
+  assert.throws(() => phase.resolveQuotaFallback('console-nvidia/nvidia/llama-3.1-nemotron-safety-guard-8b-v3'), /invalid-ledger|model|not-allowed/i);
+  assert.throws(() => phase.resolveQuotaFallback('console-nvidia/poolside/laguna-xs-2.1'), /invalid-ledger|model|not-allowed/i);
 });
 
 test('session-model resolve: bare id throws', () => {

@@ -845,6 +845,37 @@ test('H1 retry hook records cooldown row without mutating event.decision', async
   assert.ok(rows.length >= 1, 'cooldown.jsonl must record rate-limit row');
   assert.equal(rows[0].model, 'opencode-go/iceman-contributor-free');
   assert.equal(rows[0].circuit, 'OPEN');
+
+  // Hard daily exhaustion stops retry storm via event.decision.retry = false
+  const dailyEvent = {
+    sessionID: 'sess-retry-daily',
+    agent: 'implementer',
+    model: { providerID: 'console-openrouter', id: 'nvidia/nemotron-3.5-super-vl:free' },
+    error: {
+      type: 'provider.rate-limit',
+      status: 429,
+      message: 'Rate limit exceeded: free-models-per-day-high-balance.',
+      response: {
+        body: JSON.stringify({
+          error: {
+            message: 'Rate limit exceeded: free-models-per-day-high-balance.',
+            code: 429,
+            metadata: {
+              limit_source: 'openrouter_free_tier_daily',
+              headers: {
+                'X-RateLimit-Remaining': '0',
+                'X-RateLimit-Reset': String(Date.now() + 12 * 3600_000),
+              },
+            },
+          },
+        }),
+      },
+    },
+    attempt: 1,
+    decision: { retry: true, delay: 2000 },
+  };
+  await retryHook(dailyEvent);
+  assert.equal(dailyEvent.decision.retry, false);
 });
 
 // --- H2b & H2c: execute.before shell repo-write + postEditSyntaxCheck ------

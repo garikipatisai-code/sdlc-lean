@@ -74,25 +74,27 @@ test('loadRuntimeMusclePool accepts valid 1-8 slot file (incl. 4-slot pool) and 
   assert.equal(plugin.loadRuntimeMusclePool({ XDG_CONFIG_HOME: xdg }), null);
   fs.unlinkSync(poolPath);
 
-  // 4-slot pool accepted (dual OpenRouter + dual opencode-go)
-  const fourPool = {
+  // 5-slot pool accepted (dual OpenRouter + dual opencode-go + console-nvidia #high)
+  const fivePool = {
     schema: 'sdlc-lean/muscle-pool@1',
-    updated_at: '2026-12-27T14:00:00.000Z',
+    updated_at: '2026-12-29T00:00:00.000Z',
     slots: [
       { id: 'console-openrouter/nvidia/nemotron-3.5-super-vl:free', variant: '', variants: '', probe_ok: true },
       { id: 'console-openrouter2/nvidia/nemotron-3.5-super-vl:free', variant: '', variants: '', probe_ok: true },
       { id: 'opencode-go/iceman-contributor-free', variant: '', variants: '', probe_ok: true },
       { id: 'opencode-go/beam-contributor', variant: 'max', variants: '', probe_ok: true },
+      { id: 'console-nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b', variant: 'high', variants: 'high', probe_ok: true },
     ],
   };
-  writePool(xdg, fourPool);
-  const loadedFour = plugin.loadRuntimeMusclePool({ XDG_CONFIG_HOME: xdg });
-  assert.ok(loadedFour);
-  assert.deepEqual(loadedFour.pins, [
+  writePool(xdg, fivePool);
+  const loadedFive = plugin.loadRuntimeMusclePool({ XDG_CONFIG_HOME: xdg });
+  assert.ok(loadedFive);
+  assert.deepEqual(loadedFive.pins, [
     'console-openrouter/nvidia/nemotron-3.5-super-vl:free',
     'console-openrouter2/nvidia/nemotron-3.5-super-vl:free',
     'opencode-go/iceman-contributor-free',
     'opencode-go/beam-contributor#max',
+    'console-nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#high',
   ]);
 
   // All-or-nothing invalid slots (> RUNTIME_POOL_MAX_SLOTS, unprobed, denied, paid, secret, bad account)
@@ -109,6 +111,8 @@ test('loadRuntimeMusclePool accepts valid 1-8 slot file (incl. 4-slot pool) and 
     { ...VALID_POOL, slots: [{ id: 'openai/gpt-oss-120b', variant: '', probe_ok: true }] },
     { ...VALID_POOL, slots: [{ id: `opencode-go/sk-${'A'.repeat(20)}-free`, variant: '', probe_ok: true }] },
     { ...VALID_POOL, slots: [{ id: 'evil-account/foo-free', variant: '', probe_ok: true }] },
+    { ...VALID_POOL, slots: [{ id: 'console-nvidia/nvidia/llama-3.1-nemotron-safety-guard-8b-v3', variant: '', probe_ok: true }] },
+    { ...VALID_POOL, slots: [{ id: 'console-nvidia/poolside/laguna-xs-2.1', variant: '', probe_ok: true }] },
   ];
   for (const bad of badPools) {
     writePool(xdg, bad);
@@ -547,4 +551,74 @@ test('H1 recordCooldownOnFailure: object model refs, provider.rate-limit, cascad
   assert.equal(r2.handled, true);
   assert.equal(r2.rotatedTo, 'opencode-go/beam-contributor#max');
   assert.equal(JSON.parse(fs.readFileSync(poolPath, 'utf8')).active_index, 3);
+});
+
+test('recordCooldownOnFailure honors X-RateLimit-Reset (capped at 24h) and prevents bounce-back on daily 429', (t) => {
+  const xdg = mkTmp(t, 'sdlc-daily-xdg-');
+  const repo = mkTmp(t, 'sdlc-daily-repo-');
+  const cfgDir = path.join(xdg, 'opencode');
+  const agentsDir = path.join(cfgDir, 'agents');
+  fs.mkdirSync(agentsDir, { recursive: true });
+  writePool(xdg, {
+    schema: 'sdlc-lean/muscle-pool@1',
+    updated_at: '2026-12-29T00:00:00.000Z',
+    active_index: 0,
+    auto_rotate_on_429: true,
+    slots: [
+      { id: 'console-openrouter/nvidia/nemotron-3.5-super-vl:free', variant: '', variants: '', probe_ok: true },
+      { id: 'console-openrouter2/nvidia/nemotron-3.5-super-vl:free', variant: '', variants: '', probe_ok: true },
+      { id: 'opencode-go/iceman-contributor-free', variant: '', variants: '', probe_ok: true },
+    ],
+  });
+  for (const name of ['explorer.md', 'implementer.md', 'test-writer.md', 'debugger.md', 'verifier.md']) {
+    fs.writeFileSync(path.join(agentsDir, name), '---\nmodel: console-openrouter/nvidia/nemotron-3.5-super-vl:free\n---\n');
+  }
+  const env = { XDG_CONFIG_HOME: xdg };
+  const now = Date.now();
+  const resetIn14h = now + 14 * 3600_000;
+  const r0 = plugin.recordCooldownOnFailure(
+    {
+      model: { providerID: 'console-openrouter', id: 'nvidia/nemotron-3.5-super-vl:free' },
+      error: {
+        type: 'provider.rate-limit',
+        status: 429,
+        message: 'Rate limit exceeded: free-models-per-day-high-balance.',
+        response: {
+          body: JSON.stringify({
+            error: {
+              message: 'Rate limit exceeded: free-models-per-day-high-balance.',
+              code: 429,
+              metadata: {
+                limit_source: 'openrouter_free_tier_daily',
+                headers: { 'X-RateLimit-Remaining': '0', 'X-RateLimit-Reset': String(resetIn14h) },
+              },
+            },
+          }),
+        },
+      },
+    },
+    repo,
+    env,
+  );
+  assert.equal(r0.handled, true);
+  assert.equal(r0.dailyExhausted, true);
+  assert.equal(r0.rotatedTo, 'console-openrouter2/nvidia/nemotron-3.5-super-vl:free');
+  const cooledMs = Date.parse(r0.cooledUntil);
+  assert.ok(cooledMs >= resetIn14h - 2000 && cooledMs <= resetIn14h + 2000, `expected ~14h cooldown, got ${r0.cooledUntil}`);
+
+  // Failing slot 1 skips daily-cooled slot 0 and advances to slot 2 (iceman)
+  const r1 = plugin.recordCooldownOnFailure(
+    {
+      model: { providerID: 'console-openrouter2', id: 'nvidia/nemotron-3.5-super-vl:free' },
+      error: {
+        type: 'provider.rate-limit',
+        status: 429,
+        response: { headers: { 'X-RateLimit-Reset': String(now + 48 * 3600_000) } },
+      },
+    },
+    repo,
+    env,
+  );
+  assert.equal(r1.rotatedTo, 'opencode-go/iceman-contributor-free');
+  assert.ok(Date.parse(r1.cooledUntil) <= now + 24 * 3600_000 + 5000, 'cooldown capped at 24h');
 });

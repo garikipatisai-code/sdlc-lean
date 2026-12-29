@@ -46,7 +46,7 @@ export const QUOTA_MUSCLE_PIN = QUOTA_MUSCLE_VARIANT ? `${QUOTA_POOL[0]}#${QUOTA
 export const QUOTA_FALLBACK = null; // dynamic via resolveQuotaFallback(sessionModel, account); no hardcoded model
 export const QUOTA_ALLOWED_MODELS = Object.freeze([...QUOTA_POOL]);
 export const QUOTA_ALLOWED_ACCOUNTS = Object.freeze([
-  'console-openrouter', 'console-openrouter2', 'opencode-go',
+  'console-openrouter', 'console-openrouter2', 'console-nvidia', 'opencode-go',
 ]);
 // Denylist normalization (HIGH audit, mirrors plugin): strip :variant and
 // trailing -free/-contributor before the exact base compare so suffixed
@@ -1015,6 +1015,8 @@ export const isQualifiedQuotaModelId = (id) => {
     if (!rest.endsWith(':free')) return false;
   } else if (prefix === 'opencode-go') {
     if (!rest.endsWith('-free') && !rest.endsWith('-contributor')) return false;
+  } else if (prefix === 'console-nvidia') {
+    if (!/^nvidia\/nemotron-[a-z0-9._-]+$/.test(rest) || /safety-guard/i.test(rest)) return false;
   }
   return true;
 };

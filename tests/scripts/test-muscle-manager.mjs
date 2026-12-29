@@ -518,21 +518,23 @@ test('reconcileMusclePromotion preserves strikes across short cooling expiry so 
   assert.ok(blockedMs >= beforeEx + 23.9 * 3600_000 && blockedMs <= beforeEx + 24.1 * 3600_000, 'rolling exhaust defaults to ~24h');
 });
 
-test('OrcaRouter err_free_prompt_cap (HTTP 400) aborts retry and rotates without burning daily quota or strikes', (t) => {
+test('OrcaRouter err_free_prompt_cap (HTTP 400) aborts retry, prefers cross-provider >128K slot, and keeps 0 strikes', (t) => {
   const xdg = mkTmp(t, 'sdlc-promptcap-xdg-');
   const repo = mkTmp(t, 'sdlc-promptcap-repo-');
   const env = { ...process.env, XDG_CONFIG_HOME: xdg };
   delete env.XDG_STATE_HOME;
   const s0 = 'console-orcarouter/deepseek/deepseek-v4.1-flash-1214-free';
-  const s1 = 'opencode-go/iceman-contributor-free';
+  const s1SameAccount = 'console-orcarouter/z-ai/glm-5.3-flash-free';
+  const s2CrossAccount = 'opencode-go/iceman-contributor-free';
   writePool(xdg, {
     schema: 'sdlc-lean/muscle-pool@1',
     updated_at: '2026-12-29T00:00:00.000Z',
     active_index: 0,
     auto_rotate_on_429: true,
     slots: [
-      { id: s0, variant: 'max', variants: 'high|max', probe_ok: true, tier: 2 },
-      { id: s1, variant: '', variants: '', probe_ok: true, tier: 2 },
+      { id: s0, variant: 'max', variants: 'high|max', probe_ok: true, tier: 1 },
+      { id: s1SameAccount, variant: '', variants: '', probe_ok: true, tier: 1 },
+      { id: s2CrossAccount, variant: '', variants: '', probe_ok: true, tier: 2 },
     ],
   });
   seedAgents(xdg, `${s0}#max`);
@@ -556,7 +558,7 @@ test('OrcaRouter err_free_prompt_cap (HTTP 400) aborts retry and rotates without
   assert.equal(res.handled, true);
   assert.equal(res.dailyExhausted, undefined);
   assert.equal(res.abortRetry, true);
-  assert.equal(res.rotatedTo, s1);
+  assert.equal(res.rotatedTo, s2CrossAccount);
 
   const st = plugin.loadMuscleState(env).slots[s0];
   assert.equal(st.status, 'cooling');

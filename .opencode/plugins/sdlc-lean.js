@@ -3627,6 +3627,7 @@ export const recordMuscleFailureInState = (state, slotId, err, opts = {}) => {
     blockedUntilMs,
     dailyExhausted,
     abortRetry,
+    promptCap: Boolean(info.promptCap),
     strikes,
   };
 };
@@ -3664,6 +3665,9 @@ export const selectBestMuscleSlot = (rt, state, opts = {}) => {
     const excludeBare = typeof opts?.excludeId === 'string' && opts.excludeId.trim() !== ''
       ? opts.excludeId.trim().split('#')[0]
       : null;
+    const excludeAccount = typeof opts?.excludeAccount === 'string' && opts.excludeAccount.trim() !== ''
+      ? opts.excludeAccount.trim()
+      : null;
     const len = rt.slots.length;
     const activeIdx = Number.isInteger(rt.active_index) && rt.active_index >= 0 && rt.active_index < len
       ? rt.active_index
@@ -3688,6 +3692,7 @@ export const selectBestMuscleSlot = (rt, state, opts = {}) => {
       if (!_isMusclePlainObject(slot) || typeof slot.id !== 'string' || typeof pin !== 'string') continue;
       const bareId = slot.id;
       if (excludeBare && bareId === excludeBare) continue;
+      if (excludeAccount && bareId.startsWith(`${excludeAccount}/`)) continue;
       if (blocked.has(bareId)) continue;
       if (isCoolingDown) {
         let cooling = false;
@@ -3892,12 +3897,22 @@ export const recordCooldownOnFailure = (event, root, env = process.env) => {
           ? (Number.isInteger(rt.active_index) && rt.active_index >= 0 && rt.active_index < rt.pins.length ? rt.active_index : 0)
           : 0;
         const activeBare = hasRt ? rt.pins[activeIdx].split('#')[0] : null;
+        const promptCap = stateRes ? Boolean(stateRes.promptCap) : Boolean(parsedInfo?.promptCap);
+        const nextStateForPick = stateRes ? stateRes.nextState : prevState;
         const nextSlot = hasRt
-          ? selectBestMuscleSlot(rt, stateRes ? stateRes.nextState : prevState, {
-            nowMs,
-            excludeId: failedId,
-            cooldownDir: dir,
-          })?.pin ?? null
+          ? ((promptCap && safeAccount
+            ? selectBestMuscleSlot(rt, nextStateForPick, {
+              nowMs,
+              excludeId: failedId,
+              excludeAccount: safeAccount,
+              cooldownDir: dir,
+            })?.pin ?? null
+            : null)
+            ?? selectBestMuscleSlot(rt, nextStateForPick, {
+              nowMs,
+              excludeId: failedId,
+              cooldownDir: dir,
+            })?.pin ?? null)
           : resolveNextFreeLink(Array.isArray(POOL) ? [...POOL] : [], failedId, { cooldownDir: dir });
         if (nextSlot) {
           const isActiveSlot = !hasRt || failedId === activeBare;

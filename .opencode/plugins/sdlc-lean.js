@@ -3324,6 +3324,11 @@ const _isDangerousKey = (k) => k === '__proto__' || k === 'constructor' || k ===
 
 const _isMusclePlainObject = (v) => Boolean(v && typeof v === 'object' && !Array.isArray(v));
 
+const _isNodeTestProcess = () => Boolean(
+  process.env.NODE_TEST_CONTEXT
+  || process.execArgv.some((a) => a === '--test' || a.startsWith('--test-')),
+);
+
 export const resolveMuscleStatePath = (env = process.env) => {
   try {
     const e = _isMusclePlainObject(env) ? env : process.env;
@@ -3779,7 +3784,7 @@ export const recordCooldownOnFailure = (event, root, env = process.env) => {
     const failedId = safeModel || (rawStr ? rawStr.split('#')[0] : null);
     const rt = loadRuntimeMusclePool(env);
     const hasRt = rt && Array.isArray(rt.pins) && rt.pins.length >= 1;
-    const skipGlobalState = env === process.env && process.execArgv.includes('--test');
+    const skipGlobalState = env === process.env && _isNodeTestProcess();
     const failedSlot = hasRt && failedId ? rt.slots.find((s) => s.id === failedId) : null;
     const resetUtcHour = Number.isInteger(failedSlot?.reset_utc_hour) ? failedSlot.reset_utc_hour : 0;
     const prevState = skipGlobalState ? _emptyMuscleState() : loadMuscleState(env);
@@ -5121,7 +5126,7 @@ async function setup(ctx) {
         if (!bootstrap) return;
         editable.text = `${editable.text}\n\n${bootstrap}`;
         writeStatus(sessionID);
-        if (!process.execArgv.includes('--test')) {
+        if (!_isNodeTestProcess()) {
           try {
             const promo = reconcileMusclePromotion(process.env, { cooldownDir: root ? path.join(root, '.sdlc') : null });
             if (promo?.changed) {

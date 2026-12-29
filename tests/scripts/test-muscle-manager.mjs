@@ -358,3 +358,21 @@ test('muscle-manager CLI: --help, status, set-tier, exhaust, clear, rate (node:s
   assert.equal(ratePyJson.slots[1].score, rateNodeJson.slots[1].score);
   assert.equal(fs.statSync(path.join(xdg, 'sdlc-lean-state', 'muscle-state.json')).mode & 0o777, 0o600);
 });
+
+test('node --test workers with default process.env never mutate global muscle-state.json', (t) => {
+  const stateHome = mkTmp(t, 'sdlc-no-leak-state-');
+  const repo = mkTmp(t, 'sdlc-no-leak-repo-');
+  const prevStateHome = process.env.XDG_STATE_HOME;
+  process.env.XDG_STATE_HOME = stateHome;
+  t.after(() => {
+    if (prevStateHome === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = prevStateHome;
+  });
+
+  const res = plugin.recordCooldownOnFailure(
+    { error: { status: 429, message: 'Too Many Requests' }, model: 'opencode-go/beam-contributor#max' },
+    repo,
+  );
+  assert.equal(res.handled, true);
+  assert.equal(fs.existsSync(path.join(stateHome, 'sdlc-lean', 'muscle-state.json')), false);
+});

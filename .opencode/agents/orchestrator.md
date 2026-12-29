@@ -154,6 +154,15 @@ permissions:
   - action: subagent
     resource: "security-reviewer"
     effect: allow
+  - action: opencode_api
+    resource: "*"
+    effect: deny
+  - action: opencode_session_*
+    resource: "*"
+    effect: deny
+  - action: external_directory
+    resource: "*"
+    effect: deny
   - action: "rea_*"
     resource: "*"
     effect: deny
@@ -289,7 +298,7 @@ Human goal/vision in the approved brief is source of truth; AI output is draft o
 Allowed exact commands (never pipe, e.g. no `| head`; no redirects/chains/substitutions/globs): `npm run verify`, `npm run lint`, `npm test`, `npm run eval`, `node scripts/validate-skills.mjs`, `node scripts/spec-check.mjs verify --require-active`, `node scripts/spec-check.mjs status`, `git status`, `git status --short`, `git status -s`, `git diff`, `git diff --stat`, `git diff --name-only`, `git diff --cached --stat`, `git diff HEAD~1 --stat`, `git branch --show-current`, `git rev-parse HEAD`, `git log --oneline -5`, `git log --oneline -n 5`, `git log --oneline -10`, `git log --oneline -20`.
 
 - Never spawn `general` via `task` or `subagent`; only the 9 named workers are allowlisted.
-- Never use `execute` to search for or invoke shell/edit/file tools (use `execute` only for configured domain MCP servers).
+- Never use `execute` to search for or invoke shell/edit/file tools (use `execute` only for configured domain MCP servers; Code Mode HTTP `fetch()` is allowed and `opencode_api` is denied).
 - Routes (denied on purpose — delegation cues, never shell/MCP workarounds):
   - `node --test tests/...`, benches, `metric-gate` → `verifier` (read-only); edits/`git commit` → `implementer`.
   - `spec-check close`, `switch:muscle`, `opencode models`, `opencode run`, `gh`/network → human/approval.

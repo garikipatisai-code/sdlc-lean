@@ -277,3 +277,9 @@ test('runCommand runs static argv without a shell and returns the exit status', 
   });
   assert.equal(noShell, 0, 'argv must run without a shell: metacharacters must not expand');
 });
+
+test('brain-research prompt asks for Code Mode fetch on 2.7+', () => {
+  const p = PROBES.find((probe) => probe.id === 'brain-research');
+  assert.ok(p, 'missing brain probe brain-research');
+  assert.match(p.prompt, /Code Mode fetch\(\) inside execute/i);
+});

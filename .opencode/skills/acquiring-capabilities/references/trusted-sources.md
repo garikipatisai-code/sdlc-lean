@@ -7,10 +7,10 @@ small and curated — adding to it requires a maintainer-visible source.
 
 | Source | What it provides | How to use |
 |---|---|---|
-| https://opencode.ai/docs/ecosystem | OpenCode plugins, tools, SDKs | `webfetch`; install via `opencode.json` `plugin` |
+| https://opencode.ai/docs/ecosystem | OpenCode plugins, tools, SDKs | Code Mode `fetch()` (V1: `webfetch`); install via `opencode.json` `plugin` |
 | https://github.com/anthropics/skills | Official Anthropic skills | `gh skill install anthropics/skills <name>` or copy `skills/<name>/` |
 | https://github.com/obra/superpowers | Workflow skills (vendored here) | `gh skill install obra/superpowers` |
-| https://github.com/awesome-opencode/awesome-opencode | Curated OpenCode plugins/agents | `webfetch`; follow each entry's repo |
+| https://github.com/awesome-opencode/awesome-opencode | Curated OpenCode plugins/agents | Code Mode `fetch()` (V1: `webfetch`); follow each entry's repo |
 | https://github.com/wshobson/agents | 200+ agents/skills, multi-harness | `gh skill install wshobson/agents <skill>` |
 | npm registry, keyword `opencode-plugin` | Published OpenCode plugins | `opencode plugin <pkg> --global` |
 

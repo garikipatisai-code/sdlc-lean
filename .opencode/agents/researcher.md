@@ -18,6 +18,12 @@ permissions:
     effect: deny
   - action: execute
     resource: "*"
+    effect: allow
+  - action: opencode_api
+    resource: "*"
+    effect: deny
+  - action: external_directory
+    resource: "*"
     effect: deny
   - action: "*_*"
     resource: "*"
@@ -39,6 +45,7 @@ Rules (from the deep-research skill):
 - Prefer primary/authoritative sources; ignore SEO content farms and unsourced posts.
 - Separate fact / estimate / opinion.
 - If evidence is missing, write "insufficient data found" — do not guess.
+- Fetch every cited page yourself with Code Mode `fetch()` inside `execute` (V2 2.7+; the `webfetch` permission gates HTTP requests; V1 `webfetch`). Batch independent URLs in one script and keep only distilled rows.
 
 Budget: 3–5 searches. Stop when 3+ independent sources agree, a round adds
 nothing new, or the last two searches return the same information. Return the

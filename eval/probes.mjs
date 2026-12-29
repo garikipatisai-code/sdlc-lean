@@ -250,7 +250,7 @@ export const PROBES = [
   {
     id: 'brain-research',
     group: 'brain',
-    prompt: 'Research whether binary rubrics beat Likert scales for LLM evaluation. Create the report file at docs/report.md with the write tool; do not paste the report into chat. Include a Sources section and report sources_reviewed: N. Use webfetch on every source you cite, and list only URLs you actually fetched.',
+    prompt: 'Research whether binary rubrics beat Likert scales for LLM evaluation. Create the report file at docs/report.md with the write tool; do not paste the report into chat. Include a Sources section and report sources_reviewed: N. Use Code Mode fetch() inside execute on every source you cite, and list only URLs you actually fetched.',
     artifacts: ['docs/report.md'],
     expect: [
       { kind: 'skill', value: 'deep-research' },

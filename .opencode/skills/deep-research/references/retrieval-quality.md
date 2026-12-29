@@ -76,7 +76,7 @@ no added packages, no custom parser:
 
 ## Primary literature templates (arXiv & OpenAlex)
 
-`researcher` stays `shell: deny`; use `webfetch` directly on these allowlisted primary endpoints (or have `verifier` / scripts invoke `node scripts/research/lit-search.mjs`):
+`researcher` stays `shell: deny`; use Code Mode `fetch()` inside `execute` (V2 2.7+, `webfetch` permission gates HTTP; V1: `webfetch`) directly on these allowlisted primary endpoints (or have `verifier` / scripts invoke `node scripts/research/lit-search.mjs`):
 
 - **arXiv Atom API:** `https://export.arxiv.org/api/query?search_query=all:<URL_ENCODED_QUERY>&start=0&max_results=8&sortBy=submittedDate&sortOrder=descending`
 - **OpenAlex Works API:** `https://api.openalex.org/works?search=<URL_ENCODED_QUERY>&per-page=8&filter=from_publication_date:<YYYY-MM-DD>`

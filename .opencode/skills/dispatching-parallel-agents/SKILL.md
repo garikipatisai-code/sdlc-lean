@@ -38,6 +38,7 @@ flowchart LR
   global source targets, and budgets belong to the orchestrator
   (`deep-research/SKILL.md`); do not restate or fork them here.
 - Dispatch **all** independent workers in a single message so they run concurrently.
+- V2 2.7+: children wait for their non-persistent background work before reporting; start long checks with shell `background: true`, keep `persistent: true` only for servers that must outlive the call (stop them before fan-in). Compaction checkpoints retain active subagents and running background jobs.
 - Workers stay dumb: no re-planning, no scope growth, no cross-talk; escalate surprises.
 - Delegation never expands authorization: the child scope (task, phase,
   actions) must be a subset of the coordinator's. Only the coordinator opens

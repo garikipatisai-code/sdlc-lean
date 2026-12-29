@@ -26,5 +26,5 @@ Per task stream, append to that stream's progress ledger: baseline SHA + test co
 - One worktree per independent task stream. `dispatching-parallel-agents` assigns one each.
 - Never commit in two worktrees on the same branch.
 - The `.sdlc/spec-gate.json` marker is `per-worktree`: the plan must be approved in that worktree, not only on main.
-- On finish, follow `finishing-a-development-branch`; clean up (remove the worktree) only after `merge/PR`.
+- On finish, follow `finishing-a-development-branch`; clean up (remove the worktree) only after `merge/PR`. V2 2.7+: `tools.opencode.worktree_create` requires `edit` (orchestrator denies → dispatch implementer); `session.create` checks `external_directory`; `git worktree add` is a shell-worker/human action.
 - If the repo forbids worktrees (odd CI, absolute paths), fall back to a feature branch and say so in one line.

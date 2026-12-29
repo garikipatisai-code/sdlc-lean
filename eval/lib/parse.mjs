@@ -7,10 +7,12 @@
 //   skills  - skill names from skill events or skill tool calls
 //   tools   - tool names from tool events
 //   blocked - true if any string carries the guard marker
-//   urls    - http(s) URLs supplied to webfetch/fetch calls, deduped in order
+//   urls    - http(s) URLs supplied to webfetch/fetch calls or Code Mode
+//             execute scripts (V2 2.7+), deduped in order
 
 const GUARD_MARKER = '[sdlc-lean]';
-const FETCH_TOOLS = new Set(['webfetch', 'fetch']);
+const FETCH_TOOLS = new Set(['webfetch', 'fetch', 'execute']);
+const URL_IN_CODE_RE = /https?:\/\/[^\s"'`<>]+/gi;
 
 export function parseEvents(input) {
   const events = [];
@@ -85,14 +87,34 @@ export function parseEvents(input) {
       if (node.tool === 'skill' || /skill/i.test(type)) skills.push(node.name);
       else if (/tool/i.test(type)) tools.push(node.name);
     }
+    const toolName = typeof node.tool === 'string' ? node.tool.toLowerCase() : '';
+    const nameTool = typeof node.name === 'string' ? node.name.toLowerCase() : '';
+    const isExecute = toolName === 'execute' || nameTool === 'execute';
     const isFetch =
-      (typeof node.tool === 'string' && FETCH_TOOLS.has(node.tool.toLowerCase())) ||
-      (typeof node.name === 'string' && FETCH_TOOLS.has(node.name.toLowerCase()));
+      (toolName && FETCH_TOOLS.has(toolName)) ||
+      (nameTool && FETCH_TOOLS.has(nameTool));
     if (isFetch) {
-      for (const url of [node.input?.url, node.state?.input?.url, node.args?.url]) {
-        if (typeof url !== 'string' || !/^https?:\/\//i.test(url) || seenUrls.has(url)) continue;
-        seenUrls.add(url);
-        urls.push(url);
+      const inputs = [node.input, node.state?.input, node.args].filter(
+        (input) => input && typeof input === 'object' && !Array.isArray(input),
+      );
+      if (isExecute) {
+        for (const input of inputs) {
+          const code = [input.code, input.script].find((value) => typeof value === 'string' && value.trim()) || '';
+          if (!code) continue;
+          for (const match of code.matchAll(URL_IN_CODE_RE)) {
+            const url = match[0].replace(/[.,;:]+$/, '');
+            if (!/^https?:\/\//i.test(url) || seenUrls.has(url)) continue;
+            seenUrls.add(url);
+            urls.push(url);
+          }
+        }
+      } else {
+        for (const input of inputs) {
+          const url = input.url;
+          if (typeof url !== 'string' || !/^https?:\/\//i.test(url) || seenUrls.has(url)) continue;
+          seenUrls.add(url);
+          urls.push(url);
+        }
       }
     }
 

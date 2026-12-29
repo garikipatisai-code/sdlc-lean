@@ -1,0 +1,13 @@
+{
+  "plan": "docs/plans/2026-12-29-opencode-270-adoption.md",
+  "plan_sha256": "51d7fe7cf36b50211736c1a839beee01cacba58a5895e4b9aa1613808f5f5c90",
+  "spec": "docs/specs/2026-12-29-opencode-270-adoption.md",
+  "tasks": [
+    { "task": 1, "verify": "node --test tests/opencode/test-opencode-270-docs.mjs", "exit": 0, "at": "2026-12-29T13:21:58Z" },
+    { "task": 2, "verify": "node --test tests/opencode/test-agent-permissions.mjs tests/opencode/test-plugin-loading.mjs", "exit": 0, "at": "2026-12-29T13:22:00Z" },
+    { "task": 3, "verify": "node --test tests/eval/test-parse.mjs tests/eval/test-probes.mjs", "exit": 0, "at": "2026-12-29T13:22:01Z" },
+    { "task": 4, "verify": "node --test tests/opencode/test-skill-contracts.mjs tests/opencode/test-brain-skills.mjs", "exit": 0, "at": "2026-12-29T13:22:04Z" },
+    { "task": 5, "verify": "node --test tests/opencode/test-opencode-270-guidance.mjs tests/opencode/test-execution-skills.mjs", "exit": 0, "at": "2026-12-29T13:22:06Z" },
+    { "task": 6, "verify": "npm run verify", "exit": 0, "at": "2026-12-29T13:22:12Z" }
+  ]
+}

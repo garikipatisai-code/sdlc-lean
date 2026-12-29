@@ -102,7 +102,7 @@ approval request. Continue until completion, a real blocker, a hard limit, an
 uncertain outcome, or an action outside the authorization. Never ask "reply
 continue" for a finished chunk, and never read continuation as new-phase
 authorization. At a forced turn/session boundary: persist a complete handoff,
-state the constraint, never claim background execution without a mechanism.
+state the constraint, never claim background execution without a mechanism (V2 2.7+: subagents wait for non-persistent background work before reporting; `background: true` for long checks, `persistent: true` only for servers you stop; compaction retains active subagents and running background jobs).
 
 ## Stop rules (first that fires wins)
 

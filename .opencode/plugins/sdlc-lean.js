@@ -141,7 +141,9 @@ const extractAndStripFrontmatter = (content) => {
 
 // V1 built-ins: todowrite, task, skill, read, apply_patch, bash, grep, glob,
 // webfetch. Superset wording covers both so one mapping serves V1; V2 flavor
-// differences (task->subagent, apply_patch->patch, bash->shell) are noted.
+// differences (task->subagent, apply_patch->patch, bash->shell) are noted, and
+// OpenCode 2.7+ replaces the webfetch tool with Code Mode fetch() inside execute
+// (the webfetch permission still gates HTTP).
 export const V1_MAPPING = `**Tool Mapping for OpenCode:**
 When skills request actions, substitute OpenCode equivalents:
 - Create or update todos → \`todowrite\` (V1) or a markdown tracking file (V2, no todo tool)
@@ -151,7 +153,7 @@ When skills request actions, substitute OpenCode equivalents:
 - Create, edit, or delete files → \`apply_patch\` (V1) or \`patch\`/\`write\`/\`edit\` (V2)
 - Run shell commands → \`bash\` (V1) or \`shell\` (V2)
 - Search files → \`grep\`, \`glob\`
-- Fetch a URL → \`webfetch\`
+- Fetch a URL → \`webfetch\` (V1) or Code Mode \`fetch()\` inside \`execute\` (V2 2.7+)
 
 Use OpenCode's native \`skill\` tool to list and load skills.`;
 

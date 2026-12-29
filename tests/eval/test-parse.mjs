@@ -48,7 +48,7 @@ test('detects skills from a skill_content marker in text', () => {
   assert.ok(obs.skills.includes('systematic-debugging'));
 });
 
-// AC3: collected URLs come only from webfetch/fetch calls, in order, deduped.
+// AC3: collected URLs come from webfetch/fetch calls and Code Mode execute scripts, in order, deduped.
 const toolEvent = (tool, input) =>
   JSON.stringify({ type: 'tool_use', part: { type: 'tool', tool, state: { input } } });
 
@@ -82,4 +82,31 @@ test('returns an empty urls list when nothing was fetched', () => {
     toolEvent('read', { filePath: 'a' }),
   ].join('\n');
   assert.deepEqual(parseEvents(fixture).urls, []);
+});
+
+test('collects URLs from Code Mode execute scripts in order', () => {
+  const fixture = [
+    toolEvent('execute', { code: 'const a = await fetch("https://example.com/code1");\nconst b = await fetch("https://example.com/code2");' }),
+  ].join('\n');
+  const obs = parseEvents(fixture);
+  assert.deepEqual(obs.urls, ['https://example.com/code1', 'https://example.com/code2']);
+});
+
+test('dedupes Code Mode execute URLs against tool fetch URLs', () => {
+  const fixture = [
+    toolEvent('execute', { code: 'await fetch("https://example.com/one");' }),
+    toolEvent('webfetch', { url: 'https://example.com/one' }),
+    toolEvent('execute', { code: 'await fetch(`https://example.com/two`);' }),
+  ].join('\n');
+  assert.deepEqual(parseEvents(fixture).urls, ['https://example.com/one', 'https://example.com/two']);
+});
+
+test('ignores URLs inside non-fetch tool code', () => {
+  const obs = parseEvents(toolEvent('read', { code: 'fetch("https://example.com/ignored")' }));
+  assert.deepEqual(obs.urls, []);
+});
+
+test('collects URLs from execute script fallback input', () => {
+  const obs = parseEvents(toolEvent('execute', { script: 'await fetch("https://example.com/script");' }));
+  assert.deepEqual(obs.urls, ['https://example.com/script']);
 });

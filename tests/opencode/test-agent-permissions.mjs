@@ -122,7 +122,7 @@ test('verifier.md: V2 read-only runner (edit/task/subagent/execute deny, shell a
   );
 });
 
-test('leaves (V2): task "*", subagent "*", and execute "*" deny — no delegation or execute from workers', () => {
+test('leaves (V2): task "*" and subagent "*" deny; workers deny execute "*" except researcher Code Mode fetch', () => {
   for (const leaf of WORKERS) {
     const { yaml } = frontmatter(`.opencode/agents/${leaf}.md`);
     assert.equal(top(yaml, 'permission'), null, `${leaf}.md: V1 singular "permission:" must not be used`);
@@ -136,8 +136,23 @@ test('leaves (V2): task "*", subagent "*", and execute "*" deny — no delegatio
     assert.equal(subagentRule.effect, 'deny', `${leaf}.md: permissions subagent "*" must be deny`);
     const executeRule = parsed.find((r) => r.action === 'execute' && r.resource === '*');
     assert.ok(executeRule, `${leaf}.md: permissions must include an execute "*" rule`);
-    assert.equal(executeRule.effect, 'deny', `${leaf}.md: permissions execute "*" must be deny`);
+    const expectedExecute = leaf === 'researcher' ? 'allow' : 'deny';
+    assert.equal(executeRule.effect, expectedExecute, `${leaf}.md: permissions execute "*" must be ${expectedExecute}`);
   }
+});
+
+test('researcher.md: 2.7.0 Code Mode fetch (execute allow, opencode_api deny, last *_* deny)', () => {
+  const { text, yaml } = frontmatter('.opencode/agents/researcher.md');
+  assert.equal(top(yaml, 'permission'), null, 'researcher.md: V1 singular "permission:" must not be used');
+  const parsed = rules(section(yaml, 'permissions'));
+  assert.ok(parsed.some((r) => r.action === 'execute' && r.resource === '*' && r.effect === 'allow'), 'researcher.md: execute "*" allow (Code Mode fetch on 2.7+)');
+  assert.ok(parsed.some((r) => r.action === 'opencode_api' && r.resource === '*' && r.effect === 'deny'), 'researcher.md: opencode_api "*" deny');
+  assert.ok(parsed.some((r) => r.action === 'edit' && r.resource === '*' && r.effect === 'deny'), 'researcher.md: edit "*" deny stays');
+  assert.ok(parsed.some((r) => r.action === 'shell' && r.resource === '*' && r.effect === 'deny'), 'researcher.md: shell "*" deny stays');
+  assert.ok(parsed.some((r) => r.action === 'external_directory' && r.resource === '*' && r.effect === 'deny'), 'researcher.md: external_directory "*" deny');
+  assert.ok(!parsed.some((r) => r.action === 'webfetch' && r.effect === 'deny'), 'researcher.md: must not deny webfetch HTTP permission');
+  assert.deepEqual(parsed[parsed.length - 1], { action: '*_*', resource: '*', effect: 'deny' }, 'researcher.md: last rule must stay *_* deny');
+  assert.match(text, /Code Mode `fetch\(\)` inside `execute`/, 'researcher.md: body must name Code Mode fetch');
 });
 
 test('orchestrator.md: V2 dispatches workers but never edits', () => {
@@ -159,6 +174,15 @@ test('orchestrator.md: V2 dispatches workers but never edits', () => {
     const extras = parsed.filter((r) => r.action === action && r.effect === 'allow' && !WORKERS.includes(r.resource));
     assert.deepEqual(extras, [], `orchestrator.md: permissions ${action} must not allow non-listed agents`);
   }
+});
+
+test('orchestrator.md: opencode_api "*" deny while execute stays open', () => {
+  const { yaml } = frontmatter('.opencode/agents/orchestrator.md');
+  const parsed = rules(section(yaml, 'permissions'));
+  assert.ok(parsed.some((r) => r.action === 'opencode_api' && r.resource === '*' && r.effect === 'deny'), 'orchestrator.md: opencode_api "*" deny');
+  assert.ok(parsed.some((r) => r.action === 'opencode_session_*' && r.resource === '*' && r.effect === 'deny'), 'orchestrator.md: opencode_session_* "*" deny');
+  assert.ok(parsed.some((r) => r.action === 'external_directory' && r.resource === '*' && r.effect === 'deny'), 'orchestrator.md: external_directory "*" deny');
+  assert.equal(parsed.some((r) => r.action === 'execute' && r.resource === '*' && r.effect === 'deny'), false, 'orchestrator.md: execute stays open for domain MCP/HTTP fetch');
 });
 
 test('orchestrator.md: exact ordered shell allowlist (21 allows + 7 deny overrides)', () => {
@@ -527,6 +551,7 @@ test('audit hardening: V1_MAPPING never recommends general; worker headers avoid
   const plugin = await import('../../.opencode/plugins/sdlc-lean.js');
   assert.doesNotMatch(plugin.V1_MAPPING, /subagent_type:\s*"general"|agent:\s*"general"/, 'V1_MAPPING must not recommend general');
   assert.match(plugin.V1_MAPPING, /never `general`/i, 'V1_MAPPING must warn against general');
+  assert.match(plugin.V1_MAPPING, /Code Mode `fetch\(\)` inside `execute`/, 'V1_MAPPING must name Code Mode fetch for V2 2.7+');
 
   for (const worker of WORKERS) {
     const text = read(`.opencode/agents/${worker}.md`);

@@ -44,6 +44,10 @@ test('session-model resolve: allowlisted session returned', () => {
   assert.deepEqual(phase.resolveQuotaFallback(nv), { model: nv, account: 'console-nvidia' });
   assert.throws(() => phase.resolveQuotaFallback('console-nvidia/nvidia/llama-3.1-nemotron-safety-guard-8b-v3'), /invalid-ledger|model|not-allowed/i);
   assert.throws(() => phase.resolveQuotaFallback('console-nvidia/poolside/laguna-xs-2.1'), /invalid-ledger|model|not-allowed/i);
+  const orca = 'console-orcarouter/deepseek/deepseek-v4.1-flash-1214-free';
+  assert.deepEqual(phase.resolveQuotaFallback(orca), { model: orca, account: 'console-orcarouter' });
+  assert.throws(() => phase.resolveQuotaFallback('console-orcarouter/deepseek/deepseek-v4.1-flash-1017'), /invalid-ledger|model|not-allowed/i);
+  assert.throws(() => phase.resolveQuotaFallback('console-orcarouter/orcarouter/free'), /invalid-ledger|model|not-allowed/i);
 });
 
 test('session-model resolve: bare id throws', () => {

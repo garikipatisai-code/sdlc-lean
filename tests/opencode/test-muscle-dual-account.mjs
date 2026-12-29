@@ -84,3 +84,36 @@ test('console-nvidia Nemotron #high accepted; safety-guard and non-nemotron reje
     /not-allowed|invalid|non-free/i,
   );
 });
+
+test('console-orcarouter concrete *-free accepted; paid 1017 and opaque orcarouter/free router rejected', () => {
+  const dsId = 'console-orcarouter/deepseek/deepseek-v4.1-flash-1214-free';
+  const dsPin = `${dsId}#max`;
+  assert.deepEqual(switcher.parseMuscleSpec(dsPin), {
+    bareId: dsId,
+    account: 'console-orcarouter',
+    variant: 'max',
+    variants: 'max',
+    pin: dsPin,
+  });
+  const glmId = 'console-orcarouter/z-ai/glm-5.3-flash-free';
+  assert.equal(switcher.parseMuscleSpec(glmId).pin, glmId);
+  const res = plugin.probePinnedModel([{
+    id: dsId,
+    cost: { input: 0, output: 0 },
+    capabilities: { tools: true, tool_call: true, text: true, reasoning: true },
+  }], { targetId: dsPin, allowUnpinned: true });
+  assert.equal(res.ok, true, `expected ok for ${dsPin}: ${res.reason}`);
+
+  assert.throws(
+    () => switcher.parseMuscleSpec('console-orcarouter/deepseek/deepseek-v4.1-flash-1017#max'),
+    /not-allowed|invalid|non-free/i,
+  );
+  assert.throws(
+    () => switcher.parseMuscleSpec('console-orcarouter/orcarouter/free'),
+    /not-allowed|invalid|non-free/i,
+  );
+  assert.throws(
+    () => switcher.parseMuscleSpec('console-orcarouter/orcarouter/auto-free'),
+    /not-allowed|invalid|non-free/i,
+  );
+});

@@ -2535,7 +2535,7 @@ export const MUSCLE_VARIANTS = 'low|medium|high|xhigh|max';
 export const MUSCLE_PIN = MUSCLE_VARIANT ? `${POOL[0]}#${MUSCLE_VARIANT}` : POOL[0];
 export const FALLBACK = null; // dynamic via resolveFallback(sessionModel, account); no hardcoded model
 export const QUOTA_FALLBACK = FALLBACK; // alias kept in sync with scripts/research/phase.mjs (null, no hardcoded model)
-export const ACCOUNTS = Object.freeze(['console-openrouter', 'console-openrouter2', 'console-nvidia', 'opencode-go']);
+export const ACCOUNTS = Object.freeze(['console-openrouter', 'console-openrouter2', 'console-nvidia', 'console-orcarouter', 'opencode-go']);
 // Denylist normalization (HIGH audit): strip #variant, :variant, and trailing
 // -free/-contributor before the exact base compare so suffixed paid IDs
 // (*-free/*-contributor) cannot bypass. Only -free/-contributor are
@@ -2630,6 +2630,8 @@ export const isQualifiedModelId = (id) => {
     if (!rest.endsWith('-free') && !rest.endsWith('-contributor')) return false;
   } else if (prefix === 'console-nvidia') {
     if (!/^nvidia\/nemotron-[a-z0-9._-]+$/.test(rest) || /safety-guard/i.test(rest)) return false;
+  } else if (prefix === 'console-orcarouter') {
+    if (!/^[a-z0-9._-]+\/[a-z0-9._-]+-free$/i.test(rest) || /^orcarouter\//i.test(rest)) return false;
   }
   return true;
 };
@@ -3513,17 +3515,21 @@ const _parseRateLimitInfo = (err, nowMs = Date.now()) => {
     Number.isFinite(resetMs) ? resetMs : -1,
     Number.isFinite(retryResetMs) ? retryResetMs : -1,
   );
-  const dailyExhausted = /free-models-per-day/i.test(msg)
+  const promptCap = meta?.reason === 'err_free_prompt_cap'
+    || /prompt is longer than the free tier allows/i.test(msg);
+  const dailyExhausted = !promptCap && (
+    /free-models-per-day/i.test(msg)
     || limitSource === 'openrouter_free_tier_daily'
     || (String(remaining ?? '').trim() === '0' && Number.isFinite(resetMs) && resetMs > defaultUntil)
-    || (hasRetryAfter && retryAfterDeltaMs >= ESCALATED_COOLDOWN_MS);
+    || (hasRetryAfter && retryAfterDeltaMs >= ESCALATED_COOLDOWN_MS)
+  );
   let cooldownUntilMs = defaultUntil;
   let explicitResetMs = null;
-  if (effectiveResetMs > nowMs) {
+  if (!promptCap && effectiveResetMs > nowMs) {
     explicitResetMs = Math.min(effectiveResetMs, nowMs + MAX_DAILY_COOLDOWN_MS);
     cooldownUntilMs = Math.min(Math.max(effectiveResetMs, defaultUntil), nowMs + MAX_DAILY_COOLDOWN_MS);
   }
-  return { cooldownUntilMs, dailyExhausted, explicitResetMs };
+  return { cooldownUntilMs, dailyExhausted, explicitResetMs, promptCap };
 };
 
 export const recordMuscleFailureInState = (state, slotId, err, opts = {}) => {
@@ -3556,35 +3562,49 @@ export const recordMuscleFailureInState = (state, slotId, err, opts = {}) => {
     : Math.min(computeNextUtcResetMs(nowMs, resetUtcHour), nowMs + MAX_DAILY_COOLDOWN_MS);
   const prevWindowMs = Date.parse(typeof prev.strike_window_start === 'string' ? prev.strike_window_start : '');
   const inWindow = Number.isFinite(prevWindowMs) && (nowMs - prevWindowMs) >= 0 && (nowMs - prevWindowMs) <= STRIKE_WINDOW_MS;
-  const strikes = (inWindow && Number.isInteger(prev.strikes) && prev.strikes >= 0 ? prev.strikes : 0) + 1;
-  const strikeWindowStart = inWindow ? prev.strike_window_start : new Date(nowMs).toISOString();
+  const prevStrikes = inWindow && Number.isInteger(prev.strikes) && prev.strikes >= 0 ? prev.strikes : 0;
+  const strikes = info.promptCap ? prevStrikes : prevStrikes + 1;
+  const strikeWindowStart = info.promptCap
+    ? (inWindow ? prev.strike_window_start : null)
+    : (inWindow ? prev.strike_window_start : new Date(nowMs).toISOString());
 
   let status;
   let blockedUntilMs;
   let lastReason;
   let dailyExhausted;
-  if (info.dailyExhausted) {
+  let abortRetry;
+  if (info.promptCap) {
+    status = 'cooling';
+    blockedUntilMs = nowMs + DEFAULT_COOLDOWN_MS;
+    lastReason = 'prompt_cap_400';
+    dailyExhausted = false;
+    abortRetry = true;
+  } else if (info.dailyExhausted) {
     status = 'daily_exhausted';
     blockedUntilMs = info.explicitResetMs !== null ? info.cooldownUntilMs : nextResetMs;
     lastReason = 'daily_header';
     dailyExhausted = true;
+    abortRetry = true;
   } else if (strikes === 1) {
     status = 'cooling';
     blockedUntilMs = nowMs + DEFAULT_COOLDOWN_MS;
     lastReason = 'transient_429';
     dailyExhausted = false;
+    abortRetry = false;
   } else if (strikes === 2) {
     status = 'cooling';
     blockedUntilMs = nowMs + ESCALATED_COOLDOWN_MS;
     lastReason = 'escalating_429';
     dailyExhausted = false;
+    abortRetry = false;
   } else {
     status = 'daily_exhausted';
     blockedUntilMs = nextResetMs;
     lastReason = 'escalating_daily';
     dailyExhausted = true;
+    abortRetry = true;
   }
-  if (!info.dailyExhausted && info.explicitResetMs !== null && info.explicitResetMs > blockedUntilMs) {
+  if (!info.dailyExhausted && !info.promptCap && info.explicitResetMs !== null && info.explicitResetMs > blockedUntilMs) {
     blockedUntilMs = info.explicitResetMs;
   }
 
@@ -3606,6 +3626,7 @@ export const recordMuscleFailureInState = (state, slotId, err, opts = {}) => {
     status,
     blockedUntilMs,
     dailyExhausted,
+    abortRetry,
     strikes,
   };
 };
@@ -3849,6 +3870,7 @@ export const recordCooldownOnFailure = (event, root, env = process.env) => {
     const parsedInfo = stateRes ? null : _parseRateLimitInfo(errPayload, nowMs);
     const cooldownUntilMs = stateRes ? stateRes.blockedUntilMs : parsedInfo.cooldownUntilMs;
     const dailyExhausted = stateRes ? stateRes.dailyExhausted : parsedInfo.dailyExhausted;
+    const abortRetry = stateRes ? Boolean(stateRes.abortRetry) : Boolean(parsedInfo.dailyExhausted || parsedInfo.promptCap);
     const cooldownUntil = new Date(cooldownUntilMs).toISOString();
     const coolRow = { type: 'cooldown', cooldown_until: cooldownUntil, circuit: 'OPEN' };
     if (safeModel) coolRow.model = safeModel;
@@ -3860,7 +3882,10 @@ export const recordCooldownOnFailure = (event, root, env = process.env) => {
       ledgerRow.outcome = 'cooldown';
       appendLedger(dir, ledgerRow);
     }
-    const extraDaily = dailyExhausted ? { dailyExhausted: true } : {};
+    const extraDaily = {
+      ...(dailyExhausted ? { dailyExhausted: true } : {}),
+      ...(abortRetry ? { abortRetry: true } : {}),
+    };
     try {
       if (failedId) {
         const activeIdx = hasRt
@@ -4038,7 +4063,7 @@ export const resolveNextFreeQuotaLink = resolveNextFreeLink;
 export const RUNTIME_POOL_SCHEMA = 'sdlc-lean/muscle-pool@1';
 export const RUNTIME_POOL_MAX_BYTES = 16384;
 export const RUNTIME_POOL_MAX_SLOTS = 8;
-export const FREE_MUSCLE_RE = /^(opencode-go\/.+-(free|contributor)|console-openrouter2?\/.*:free|console-nvidia\/nvidia\/nemotron-(?!.*safety-guard)[a-z0-9._-]+)$/;
+export const FREE_MUSCLE_RE = /^(opencode-go\/.+-(free|contributor)|console-openrouter2?\/.*:free|console-nvidia\/nvidia\/nemotron-(?!.*safety-guard)[a-z0-9._-]+|console-orcarouter\/(?!orcarouter\/)[a-z0-9._-]+\/[a-z0-9._-]+-free)$/;
 const _RUNTIME_VARIANT_RE = /^[A-Za-z0-9_-]+$/;
 
 export const resolveRuntimePoolPath = (env = process.env) => {
@@ -5322,7 +5347,7 @@ async function setup(ctx) {
     await ctx.session.hook('retry', async (event) => {
       try {
         const res = recordCooldownOnFailure(event, root);
-        if (res?.dailyExhausted === true && event && event.decision && typeof event.decision === 'object') {
+        if ((res?.dailyExhausted === true || res?.abortRetry === true) && event && event.decision && typeof event.decision === 'object') {
           event.decision.retry = false;
         }
       } catch (err) {

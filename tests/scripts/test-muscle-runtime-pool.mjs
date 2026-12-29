@@ -74,7 +74,7 @@ test('loadRuntimeMusclePool accepts valid 1-8 slot file (incl. 4-slot pool) and 
   assert.equal(plugin.loadRuntimeMusclePool({ XDG_CONFIG_HOME: xdg }), null);
   fs.unlinkSync(poolPath);
 
-  // 5-slot pool accepted (dual OpenRouter + dual opencode-go + console-nvidia #high)
+  // 6-slot pool accepted (dual OpenRouter + dual opencode-go + console-nvidia #high + console-orcarouter deepseek-free #max)
   const fivePool = {
     schema: 'sdlc-lean/muscle-pool@1',
     updated_at: '2026-12-29T00:00:00.000Z',
@@ -84,6 +84,7 @@ test('loadRuntimeMusclePool accepts valid 1-8 slot file (incl. 4-slot pool) and 
       { id: 'opencode-go/iceman-contributor-free', variant: '', variants: '', probe_ok: true },
       { id: 'opencode-go/beam-contributor', variant: 'max', variants: '', probe_ok: true },
       { id: 'console-nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b', variant: 'high', variants: 'high', probe_ok: true },
+      { id: 'console-orcarouter/deepseek/deepseek-v4.1-flash-1214-free', variant: 'max', variants: 'high|max', probe_ok: true },
     ],
   };
   writePool(xdg, fivePool);
@@ -95,6 +96,7 @@ test('loadRuntimeMusclePool accepts valid 1-8 slot file (incl. 4-slot pool) and 
     'opencode-go/iceman-contributor-free',
     'opencode-go/beam-contributor#max',
     'console-nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#high',
+    'console-orcarouter/deepseek/deepseek-v4.1-flash-1214-free#max',
   ]);
 
   // All-or-nothing invalid slots (> RUNTIME_POOL_MAX_SLOTS, unprobed, denied, paid, secret, bad account)
@@ -113,6 +115,8 @@ test('loadRuntimeMusclePool accepts valid 1-8 slot file (incl. 4-slot pool) and 
     { ...VALID_POOL, slots: [{ id: 'evil-account/foo-free', variant: '', probe_ok: true }] },
     { ...VALID_POOL, slots: [{ id: 'console-nvidia/nvidia/llama-3.1-nemotron-safety-guard-8b-v3', variant: '', probe_ok: true }] },
     { ...VALID_POOL, slots: [{ id: 'console-nvidia/poolside/laguna-xs-2.1', variant: '', probe_ok: true }] },
+    { ...VALID_POOL, slots: [{ id: 'console-orcarouter/deepseek/deepseek-v4.1-flash-1017', variant: 'max', probe_ok: true }] },
+    { ...VALID_POOL, slots: [{ id: 'console-orcarouter/orcarouter/free', variant: '', probe_ok: true }] },
   ];
   for (const bad of badPools) {
     writePool(xdg, bad);

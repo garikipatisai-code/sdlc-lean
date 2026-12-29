@@ -517,3 +517,50 @@ test('reconcileMusclePromotion preserves strikes across short cooling expiry so 
   const blockedMs = Date.parse(JSON.parse(exRoll.stdout).blocked_until);
   assert.ok(blockedMs >= beforeEx + 23.9 * 3600_000 && blockedMs <= beforeEx + 24.1 * 3600_000, 'rolling exhaust defaults to ~24h');
 });
+
+test('OrcaRouter err_free_prompt_cap (HTTP 400) aborts retry and rotates without burning daily quota or strikes', (t) => {
+  const xdg = mkTmp(t, 'sdlc-promptcap-xdg-');
+  const repo = mkTmp(t, 'sdlc-promptcap-repo-');
+  const env = { ...process.env, XDG_CONFIG_HOME: xdg };
+  delete env.XDG_STATE_HOME;
+  const s0 = 'console-orcarouter/deepseek/deepseek-v4.1-flash-1214-free';
+  const s1 = 'opencode-go/iceman-contributor-free';
+  writePool(xdg, {
+    schema: 'sdlc-lean/muscle-pool@1',
+    updated_at: '2026-12-29T00:00:00.000Z',
+    active_index: 0,
+    auto_rotate_on_429: true,
+    slots: [
+      { id: s0, variant: 'max', variants: 'high|max', probe_ok: true, tier: 2 },
+      { id: s1, variant: '', variants: '', probe_ok: true, tier: 2 },
+    ],
+  });
+  seedAgents(xdg, `${s0}#max`);
+
+  const errPayload = {
+    type: 'provider.rate-limit',
+    status: 400,
+    message: 'This prompt is longer than the free tier allows for a single request.',
+    response: {
+      body: JSON.stringify({
+        error: {
+          message: 'This prompt is longer than the free tier allows for a single request.',
+          type: 'invalid_request_error',
+          code: 'free_rate_limited',
+          metadata: { reason: 'err_free_prompt_cap', retryable: false },
+        },
+      }),
+    },
+  };
+  const res = plugin.recordCooldownOnFailure({ model: `${s0}#max`, error: errPayload }, repo, env);
+  assert.equal(res.handled, true);
+  assert.equal(res.dailyExhausted, undefined);
+  assert.equal(res.abortRetry, true);
+  assert.equal(res.rotatedTo, s1);
+
+  const st = plugin.loadMuscleState(env).slots[s0];
+  assert.equal(st.status, 'cooling');
+  assert.equal(st.strikes, 0);
+  assert.equal(st.last_reason, 'prompt_cap_400');
+  assert.match(fs.readFileSync(path.join(xdg, 'opencode', 'agents', 'implementer.md'), 'utf8'), /opencode-go\/iceman-contributor-free/);
+});

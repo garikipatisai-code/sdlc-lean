@@ -224,13 +224,15 @@ export const rotateRuntimeMuscle = async ({
   const absRoot = path.resolve(root);
   const currentBare = currentPin.split('#')[0];
   const currentIdx = rt.pins.findIndex((p) => p === currentPin || p.split('#')[0] === currentBare);
-  const orderedPins = currentIdx >= 0
-    ? [...rt.pins.slice(currentIdx + 1), ...rt.pins.slice(0, currentIdx + 1)]
-    : rt.pins;
-  const nextPin = plugin.resolveNextFreeLink(orderedPins, currentPin, {
-    root: absRoot,
+  const rtForSelect = {
+    ...rt,
+    active_index: currentIdx >= 0 ? currentIdx : rt.pins.length - 1,
+  };
+  const state = plugin.loadMuscleState(env);
+  const nextPin = plugin.selectBestMuscleSlot(rtForSelect, state, {
+    excludeId: currentPin,
     cooldownDir: path.join(absRoot, '.sdlc'),
-  });
+  })?.pin ?? null;
   if (!nextPin) {
     return { ok: false, reason: 'all-cooling', currentPin, nextPin: null, runtimePath };
   }

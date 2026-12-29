@@ -3233,7 +3233,7 @@ const _autoRotateRuntimePoolSync = (env, rt, nextSlot) => {
     updated_at: rt.updated_at || new Date().toISOString(),
     active_index: nextIndex,
     rotated_at: new Date().toISOString(),
-    auto_rotate_on_429: true,
+    ...(rt.auto_rotate_on_429 === true ? { auto_rotate_on_429: true } : {}),
     slots: rt.slots,
   };
   const poolBuf = Buffer.from(JSON.stringify(updatedRecord, null, 2) + '\n', 'utf8');
@@ -3309,6 +3309,127 @@ const _normalizeModelRef = (raw) => {
 };
 
 const MAX_DAILY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+const STRIKE_WINDOW_MS = 2 * 60 * 60 * 1000;
+const ESCALATED_COOLDOWN_MS = 30 * 60 * 1000;
+const DEFAULT_SLOT_TIER = 2;
+const DEFAULT_SLOT_SCORE = 85;
+const PROMOTION_HYSTERESIS_TENTHS = 20; // >= +2.0 score delta
+
+export const MUSCLE_STATE_SCHEMA = 'sdlc-lean/muscle-state@1';
+export const MUSCLE_STATE_MAX_BYTES = 32768;
+
+const _emptyMuscleState = () => ({ schema: MUSCLE_STATE_SCHEMA, updated_at: null, slots: {} });
+
+const _isDangerousKey = (k) => k === '__proto__' || k === 'constructor' || k === 'prototype';
+
+const _isMusclePlainObject = (v) => Boolean(v && typeof v === 'object' && !Array.isArray(v));
+
+export const resolveMuscleStatePath = (env = process.env) => {
+  try {
+    const e = _isMusclePlainObject(env) ? env : process.env;
+    const xdgState = typeof e.XDG_STATE_HOME === 'string' ? e.XDG_STATE_HOME.trim() : '';
+    if (xdgState !== '') {
+      if (!path.isAbsolute(xdgState)) return '';
+      return path.join(xdgState, 'sdlc-lean', 'muscle-state.json');
+    }
+    const xdgConfig = typeof e.XDG_CONFIG_HOME === 'string' ? e.XDG_CONFIG_HOME.trim() : '';
+    if (xdgConfig !== '') {
+      if (!path.isAbsolute(xdgConfig)) return '';
+      return path.join(xdgConfig, 'sdlc-lean-state', 'muscle-state.json');
+    }
+    const home = typeof e.HOME === 'string' && e.HOME.trim() !== '' ? e.HOME.trim() : os.homedir();
+    if (!path.isAbsolute(home)) return '';
+    return path.join(home, '.local', 'state', 'sdlc-lean', 'muscle-state.json');
+  } catch {
+    return '';
+  }
+};
+
+export const loadMuscleState = (env = process.env, explicitPath) => {
+  let fd;
+  try {
+    const statePath = typeof explicitPath === 'string' && explicitPath.trim() !== ''
+      ? explicitPath.trim()
+      : resolveMuscleStatePath(env);
+    if (!statePath || !path.isAbsolute(statePath)) return _emptyMuscleState();
+    const lst = fs.lstatSync(statePath);
+    if (lst.isSymbolicLink() || !lst.isFile() || lst.size > MUSCLE_STATE_MAX_BYTES) return _emptyMuscleState();
+    const O_NOFOLLOW = fs.constants.O_NOFOLLOW ?? 0;
+    fd = fs.openSync(statePath, fs.constants.O_RDONLY | O_NOFOLLOW);
+    const fst = fs.fstatSync(fd);
+    if (!fst.isFile() || fst.size > MUSCLE_STATE_MAX_BYTES) return _emptyMuscleState();
+    const parsed = JSON.parse(fs.readFileSync(fd, 'utf8'));
+    if (!_isMusclePlainObject(parsed) || parsed.schema !== MUSCLE_STATE_SCHEMA || !_isMusclePlainObject(parsed.slots)) {
+      return _emptyMuscleState();
+    }
+    const slots = {};
+    for (const [k, v] of Object.entries(parsed.slots)) {
+      if (_isDangerousKey(k) || !_isMusclePlainObject(v)) continue;
+      slots[k] = { ...v };
+    }
+    return {
+      schema: MUSCLE_STATE_SCHEMA,
+      updated_at: typeof parsed.updated_at === 'string' ? parsed.updated_at : null,
+      slots,
+    };
+  } catch {
+    return _emptyMuscleState();
+  } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch { /* already closed */ }
+    }
+  }
+};
+
+export const saveMuscleState = (state, env = process.env, explicitPath) => {
+  const statePath = typeof explicitPath === 'string' && explicitPath.trim() !== ''
+    ? explicitPath.trim()
+    : resolveMuscleStatePath(env);
+  if (!statePath || !path.isAbsolute(statePath)) {
+    throw new Error('Invalid muscle state path (check XDG_STATE_HOME / XDG_CONFIG_HOME is absolute)');
+  }
+  const srcSlots = _isMusclePlainObject(state?.slots) ? state.slots : {};
+  const cleanSlots = {};
+  for (const [k, v] of Object.entries(srcSlots)) {
+    if (_isDangerousKey(k) || !_isMusclePlainObject(v)) continue;
+    cleanSlots[k] = v;
+  }
+  const record = {
+    schema: MUSCLE_STATE_SCHEMA,
+    updated_at: typeof state?.updated_at === 'string' ? state.updated_at : new Date().toISOString(),
+    slots: cleanSlots,
+  };
+  const buf = Buffer.from(JSON.stringify(record, null, 2) + '\n', 'utf8');
+  if (buf.length > MUSCLE_STATE_MAX_BYTES) {
+    throw new Error(`Muscle state exceeds ${MUSCLE_STATE_MAX_BYTES} bytes`);
+  }
+  const dir = path.dirname(statePath);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  }
+  const dirSt = fs.lstatSync(dir);
+  if (dirSt.isSymbolicLink() || !dirSt.isDirectory()) {
+    throw new Error(`Refusing symlinked or non-directory muscle state dir: ${dir}`);
+  }
+  try {
+    const existing = fs.lstatSync(statePath);
+    if (existing.isSymbolicLink() || !existing.isFile()) {
+      throw new Error(`Refusing symlinked or non-regular muscle state target: ${statePath}`);
+    }
+  } catch (err) {
+    if (!err || err.code !== 'ENOENT') throw err;
+  }
+  _writeFileAtomicNoFollow(statePath, buf, 0o600, '.muscle-state.tmp');
+  return statePath;
+};
+
+export const computeNextUtcResetMs = (nowMs = Date.now(), resetUtcHour = 0) => {
+  const baseMs = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const hour = Number.isInteger(resetUtcHour) && resetUtcHour >= 0 && resetUtcHour <= 23 ? resetUtcHour : 0;
+  const d = new Date(baseMs);
+  const candidate = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), hour, 0, 0, 0);
+  return candidate > baseMs ? candidate : candidate + MAX_DAILY_COOLDOWN_MS;
+};
 
 const _getHeaderCI = (headers, name) => {
   if (!headers || typeof headers !== 'object' || Array.isArray(headers)) return undefined;
@@ -3331,7 +3452,7 @@ const _parseResetEpochMs = (raw) => {
 const _parseRateLimitInfo = (err, nowMs = Date.now()) => {
   const defaultUntil = nowMs + DEFAULT_COOLDOWN_MS;
   if (!err || typeof err !== 'object' || Array.isArray(err)) {
-    return { cooldownUntilMs: defaultUntil, dailyExhausted: false };
+    return { cooldownUntilMs: defaultUntil, dailyExhausted: false, explicitResetMs: null };
   }
   let bodyObj = null;
   const rawBody = err.response && typeof err.response === 'object' ? err.response.body : undefined;
@@ -3353,10 +3474,256 @@ const _parseRateLimitInfo = (err, nowMs = Date.now()) => {
     || limitSource === 'openrouter_free_tier_daily'
     || (String(remaining ?? '').trim() === '0' && Number.isFinite(resetMs) && resetMs > defaultUntil);
   let cooldownUntilMs = defaultUntil;
+  let explicitResetMs = null;
   if (Number.isFinite(resetMs) && resetMs > nowMs) {
+    explicitResetMs = Math.min(resetMs, nowMs + MAX_DAILY_COOLDOWN_MS);
     cooldownUntilMs = Math.min(Math.max(resetMs, defaultUntil), nowMs + MAX_DAILY_COOLDOWN_MS);
   }
-  return { cooldownUntilMs, dailyExhausted };
+  return { cooldownUntilMs, dailyExhausted, explicitResetMs };
+};
+
+export const recordMuscleFailureInState = (state, slotId, err, opts = {}) => {
+  const nowMs = Number.isFinite(opts?.nowMs) ? opts.nowMs : Date.now();
+  const resetUtcHour = Number.isInteger(opts?.resetUtcHour) && opts.resetUtcHour >= 0 && opts.resetUtcHour <= 23
+    ? opts.resetUtcHour
+    : 0;
+  const prevSlots = {};
+  if (_isMusclePlainObject(state?.slots)) {
+    for (const [k, v] of Object.entries(state.slots)) {
+      if (_isDangerousKey(k) || !_isMusclePlainObject(v)) continue;
+      prevSlots[k] = { ...v };
+    }
+  }
+  const bareId = typeof slotId === 'string' ? slotId.split('#')[0].trim() : '';
+  if (!bareId || isSecretLike(bareId) || _isDangerousKey(bareId)) {
+    return {
+      nextState: { schema: MUSCLE_STATE_SCHEMA, updated_at: state?.updated_at ?? null, slots: prevSlots },
+      status: 'ready',
+      blockedUntilMs: null,
+      dailyExhausted: false,
+      strikes: 0,
+    };
+  }
+  const prev = prevSlots[bareId] || {};
+  const info = _parseRateLimitInfo(err, nowMs);
+  const nextResetMs = Math.min(computeNextUtcResetMs(nowMs, resetUtcHour), nowMs + MAX_DAILY_COOLDOWN_MS);
+  const prevWindowMs = Date.parse(typeof prev.strike_window_start === 'string' ? prev.strike_window_start : '');
+  const inWindow = Number.isFinite(prevWindowMs) && (nowMs - prevWindowMs) >= 0 && (nowMs - prevWindowMs) <= STRIKE_WINDOW_MS;
+  const strikes = (inWindow && Number.isInteger(prev.strikes) && prev.strikes >= 0 ? prev.strikes : 0) + 1;
+  const strikeWindowStart = inWindow ? prev.strike_window_start : new Date(nowMs).toISOString();
+
+  let status;
+  let blockedUntilMs;
+  let lastReason;
+  let dailyExhausted;
+  if (info.dailyExhausted) {
+    status = 'daily_exhausted';
+    blockedUntilMs = info.explicitResetMs !== null ? info.cooldownUntilMs : nextResetMs;
+    lastReason = 'daily_header';
+    dailyExhausted = true;
+  } else if (strikes === 1) {
+    status = 'cooling';
+    blockedUntilMs = nowMs + DEFAULT_COOLDOWN_MS;
+    lastReason = 'transient_429';
+    dailyExhausted = false;
+  } else if (strikes === 2) {
+    status = 'cooling';
+    blockedUntilMs = nowMs + ESCALATED_COOLDOWN_MS;
+    lastReason = 'escalating_429';
+    dailyExhausted = false;
+  } else {
+    status = 'daily_exhausted';
+    blockedUntilMs = nextResetMs;
+    lastReason = 'escalating_daily';
+    dailyExhausted = true;
+  }
+  if (!info.dailyExhausted && info.explicitResetMs !== null && info.explicitResetMs > blockedUntilMs) {
+    blockedUntilMs = info.explicitResetMs;
+  }
+
+  const nextEntry = {
+    ...prev,
+    status,
+    blocked_until: new Date(blockedUntilMs).toISOString(),
+    strikes,
+    strike_window_start: strikeWindowStart,
+    last_429_at: new Date(nowMs).toISOString(),
+    last_reason: lastReason,
+  };
+  return {
+    nextState: {
+      schema: MUSCLE_STATE_SCHEMA,
+      updated_at: new Date(nowMs).toISOString(),
+      slots: { ...prevSlots, [bareId]: nextEntry },
+    },
+    status,
+    blockedUntilMs,
+    dailyExhausted,
+    strikes,
+  };
+};
+
+const _readActiveRepoCooldownIds = (cooldownDir, nowMs) => {
+  const blocked = new Set();
+  if (typeof cooldownDir !== 'string' || cooldownDir.trim() === '') return blocked;
+  try {
+    for (const r of readCooldowns(cooldownDir)) {
+      try {
+        if (typeof r.model !== 'string' || !r.model) continue;
+        const exp = Date.parse(r.cooldown_until);
+        if (Number.isFinite(exp) && exp > nowMs) blocked.add(r.model.split('#')[0]);
+      } catch { /* skip row */ }
+    }
+  } catch { /* fail-open */ }
+  return blocked;
+};
+
+const _slotTier = (slot) => (
+  Number.isInteger(slot?.tier) && slot.tier >= 1 && slot.tier <= 3 ? slot.tier : DEFAULT_SLOT_TIER
+);
+
+const _slotScore = (state, bareId) => {
+  const raw = state?.slots?.[bareId]?.rating?.score;
+  return typeof raw === 'number' && Number.isFinite(raw) ? Math.round(raw * 10) / 10 : DEFAULT_SLOT_SCORE;
+};
+
+export const selectBestMuscleSlot = (rt, state, opts = {}) => {
+  try {
+    if (!rt || !Array.isArray(rt.slots) || !Array.isArray(rt.pins) || rt.slots.length === 0 || rt.slots.length !== rt.pins.length) {
+      return null;
+    }
+    const nowMs = Number.isFinite(opts?.nowMs) ? opts.nowMs : Date.now();
+    const excludeBare = typeof opts?.excludeId === 'string' && opts.excludeId.trim() !== ''
+      ? opts.excludeId.trim().split('#')[0]
+      : null;
+    const len = rt.slots.length;
+    const activeIdx = Number.isInteger(rt.active_index) && rt.active_index >= 0 && rt.active_index < len
+      ? rt.active_index
+      : 0;
+    const isCoolingDown = typeof opts?.isCoolingDown === 'function' ? opts.isCoolingDown : null;
+
+    const blocked = _readActiveRepoCooldownIds(opts?.cooldownDir, nowMs);
+    if (_isMusclePlainObject(state?.slots)) {
+      for (const [id, entry] of Object.entries(state.slots)) {
+        if (_isDangerousKey(id) || !_isMusclePlainObject(entry)) continue;
+        if (entry.status && entry.status !== 'ready') {
+          const exp = Date.parse(typeof entry.blocked_until === 'string' ? entry.blocked_until : '');
+          if (Number.isFinite(exp) && exp > nowMs) blocked.add(id.split('#')[0]);
+        }
+      }
+    }
+
+    const candidates = [];
+    for (let index = 0; index < len; index += 1) {
+      const slot = rt.slots[index];
+      const pin = rt.pins[index];
+      if (!_isMusclePlainObject(slot) || typeof slot.id !== 'string' || typeof pin !== 'string') continue;
+      const bareId = slot.id;
+      if (excludeBare && bareId === excludeBare) continue;
+      if (blocked.has(bareId)) continue;
+      if (isCoolingDown) {
+        let cooling = false;
+        try { cooling = Boolean(isCoolingDown(pin) || isCoolingDown(bareId)); } catch { cooling = false; }
+        if (cooling) continue;
+      }
+      if (isDeniedModel(bareId) || isDeniedModel(pin) || isSecretLike(bareId) || isSecretLike(pin) || !isSafeModel(bareId)) continue;
+      candidates.push({
+        pin,
+        index,
+        bareId,
+        tier: _slotTier(slot),
+        score: _slotScore(state, bareId),
+        dist: (((index - activeIdx - 1) % len) + len) % len,
+      });
+    }
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => (a.tier - b.tier) || (b.score - a.score) || (a.dist - b.dist));
+    const winner = candidates[0];
+    return { pin: winner.pin, index: winner.index, bareId: winner.bareId, tier: winner.tier, score: winner.score };
+  } catch {
+    return null;
+  }
+};
+
+export const reconcileMusclePromotion = (env = process.env, opts = {}) => {
+  try {
+    const rt = loadRuntimeMusclePool(env);
+    if (!rt) return { changed: false, reason: 'no-runtime-pool' };
+    const nowMs = Number.isFinite(opts?.nowMs) ? opts.nowMs : Date.now();
+    const dryRun = opts?.dryRun === true;
+    const force = opts?.force === true;
+    const cooldownDir = typeof opts?.cooldownDir === 'string' && opts.cooldownDir.trim() !== ''
+      ? opts.cooldownDir.trim()
+      : null;
+
+    const state = loadMuscleState(env);
+    const nextSlots = {};
+    let expired = 0;
+    for (const [id, entry] of Object.entries(state.slots || {})) {
+      if (_isDangerousKey(id) || !_isMusclePlainObject(entry)) continue;
+      if (entry.status && entry.status !== 'ready') {
+        const exp = Date.parse(typeof entry.blocked_until === 'string' ? entry.blocked_until : '');
+        if (!entry.blocked_until || !Number.isFinite(exp) || exp <= nowMs) {
+          nextSlots[id] = {
+            ...entry,
+            status: 'ready',
+            blocked_until: null,
+            strikes: 0,
+            strike_window_start: null,
+          };
+          expired += 1;
+          continue;
+        }
+      }
+      nextSlots[id] = entry;
+    }
+    const cleanState = expired > 0
+      ? { schema: MUSCLE_STATE_SCHEMA, updated_at: new Date(nowMs).toISOString(), slots: nextSlots }
+      : state;
+    if (expired > 0 && !dryRun) {
+      try { saveMuscleState(cleanState, env); } catch { /* fail-open */ }
+    }
+
+    const best = selectBestMuscleSlot(rt, cleanState, { nowMs, cooldownDir });
+    if (!best) return { changed: false, reason: 'all-cooling', expired };
+
+    const activeIdx = Number.isInteger(rt.active_index) && rt.active_index >= 0 && rt.active_index < rt.slots.length
+      ? rt.active_index
+      : 0;
+    const activeSlot = rt.slots[activeIdx];
+    const activePin = rt.pins[activeIdx];
+    if (best.pin === activePin) {
+      return { changed: false, reason: 'already-best', activePin, expired };
+    }
+    const activeTier = _slotTier(activeSlot);
+    const activeScore = _slotScore(cleanState, activeSlot.id);
+    const activeEntry = cleanState.slots?.[activeSlot.id];
+    const activeGlobalBlocked = Boolean(
+      activeEntry
+      && activeEntry.status
+      && activeEntry.status !== 'ready'
+      && Date.parse(typeof activeEntry.blocked_until === 'string' ? activeEntry.blocked_until : '') > nowMs,
+    );
+    const activeRepoBlocked = _readActiveRepoCooldownIds(cooldownDir, nowMs).has(activeSlot.id);
+    const activeBlocked = activeGlobalBlocked || activeRepoBlocked;
+    const scoreDeltaTenths = Math.round(best.score * 10) - Math.round(activeScore * 10);
+    const shouldPromote = activeBlocked
+      || best.tier < activeTier
+      || (best.tier === activeTier && scoreDeltaTenths >= PROMOTION_HYSTERESIS_TENTHS);
+
+    if (!shouldPromote) {
+      return { changed: false, reason: 'already-best', activePin, expired };
+    }
+    if (!force && rt.auto_rotate_on_429 !== true) {
+      return { changed: false, reason: 'auto-rotate-disabled', activePin, candidate: best.pin, expired };
+    }
+    if (!dryRun) {
+      _autoRotateRuntimePoolSync(env, rt, best.pin);
+    }
+    return { changed: true, from: activePin, to: best.pin, reason: 'promoted', expired, dryRun };
+  } catch {
+    return { changed: false, reason: 'error' };
+  }
 };
 
 // Hook helper: 429/provider-error only → cooldown + ledger, fail-open.
@@ -3407,7 +3774,24 @@ export const recordCooldownOnFailure = (event, root, env = process.env) => {
     }
     const dir = typeof root === 'string' && root ? path.join(root, '.sdlc') : _defaultCooldownDir();
     if (!dir) return { handled: false };
-    const { cooldownUntilMs, dailyExhausted } = _parseRateLimitInfo(candidate && typeof candidate === 'object' ? candidate : err);
+    const nowMs = Date.now();
+    const errPayload = candidate && typeof candidate === 'object' ? candidate : err;
+    const failedId = safeModel || (rawStr ? rawStr.split('#')[0] : null);
+    const rt = loadRuntimeMusclePool(env);
+    const hasRt = rt && Array.isArray(rt.pins) && rt.pins.length >= 1;
+    const skipGlobalState = env === process.env && process.execArgv.includes('--test');
+    const failedSlot = hasRt && failedId ? rt.slots.find((s) => s.id === failedId) : null;
+    const resetUtcHour = Number.isInteger(failedSlot?.reset_utc_hour) ? failedSlot.reset_utc_hour : 0;
+    const prevState = skipGlobalState ? _emptyMuscleState() : loadMuscleState(env);
+    const stateRes = failedId
+      ? recordMuscleFailureInState(prevState, failedId, errPayload, { nowMs, resetUtcHour })
+      : null;
+    if (stateRes && !skipGlobalState) {
+      try { saveMuscleState(stateRes.nextState, env); } catch { /* fail-open */ }
+    }
+    const parsedInfo = stateRes ? null : _parseRateLimitInfo(errPayload, nowMs);
+    const cooldownUntilMs = stateRes ? stateRes.blockedUntilMs : parsedInfo.cooldownUntilMs;
+    const dailyExhausted = stateRes ? stateRes.dailyExhausted : parsedInfo.dailyExhausted;
     const cooldownUntil = new Date(cooldownUntilMs).toISOString();
     const coolRow = { type: 'cooldown', cooldown_until: cooldownUntil, circuit: 'OPEN' };
     if (safeModel) coolRow.model = safeModel;
@@ -3421,25 +3805,21 @@ export const recordCooldownOnFailure = (event, root, env = process.env) => {
     }
     const extraDaily = dailyExhausted ? { dailyExhausted: true } : {};
     try {
-      const failedId = safeModel || (rawStr ? rawStr.split('#')[0] : null);
       if (failedId) {
-        const rt = loadRuntimeMusclePool(env);
-        const hasRt = rt && Array.isArray(rt.pins) && rt.pins.length >= 1;
         const activeIdx = hasRt
           ? (Number.isInteger(rt.active_index) && rt.active_index >= 0 && rt.active_index < rt.pins.length ? rt.active_index : 0)
           : 0;
         const activeBare = hasRt ? rt.pins[activeIdx].split('#')[0] : null;
-        const orderedPool = hasRt
-          ? [...rt.pins.slice(activeIdx + 1), ...rt.pins.slice(0, activeIdx + 1)]
-          : (Array.isArray(POOL) ? [...POOL] : []);
-        const nextSlot = resolveNextFreeLink(
-          orderedPool,
-          failedId,
-          { cooldownDir: dir },
-        );
+        const nextSlot = hasRt
+          ? selectBestMuscleSlot(rt, stateRes ? stateRes.nextState : prevState, {
+            nowMs,
+            excludeId: failedId,
+            cooldownDir: dir,
+          })?.pin ?? null
+          : resolveNextFreeLink(Array.isArray(POOL) ? [...POOL] : [], failedId, { cooldownDir: dir });
         if (nextSlot) {
           const isActiveSlot = !hasRt || failedId === activeBare;
-          if (hasRt && rt.auto_rotate_on_429 === true && isActiveSlot && (env !== process.env || !process.execArgv.includes('--test'))) {
+          if (hasRt && rt.auto_rotate_on_429 === true && isActiveSlot && !skipGlobalState) {
             try {
               _autoRotateRuntimePoolSync(env, rt, nextSlot);
               console.error(`[sdlc-lean] cooldown recorded for ${failedId}; auto-rotated MUSCLE pin -> ${nextSlot}`);
@@ -3663,8 +4043,14 @@ export const loadRuntimeMusclePool = (env = process.env, explicitPath) => {
       }
       if (seenIds.has(id)) return null;
       seenIds.add(id);
+      if (slot.tier !== undefined && (!Number.isInteger(slot.tier) || slot.tier < 1 || slot.tier > 3)) return null;
+      if (slot.reset_utc_hour !== undefined && (!Number.isInteger(slot.reset_utc_hour) || slot.reset_utc_hour < 0 || slot.reset_utc_hour > 23)) return null;
+      if (slot.daily_cap !== undefined && (!Number.isInteger(slot.daily_cap) || slot.daily_cap < 1 || slot.daily_cap > 100000)) return null;
       const entry = { id, variant, variants, probe_ok: true };
       if (slot.probe_skipped === true) entry.probe_skipped = true;
+      if (slot.tier !== undefined) entry.tier = slot.tier;
+      if (slot.reset_utc_hour !== undefined) entry.reset_utc_hour = slot.reset_utc_hour;
+      if (slot.daily_cap !== undefined) entry.daily_cap = slot.daily_cap;
       validatedSlots.push(entry);
       pins.push(variant ? `${id}#${variant}` : id);
     }
@@ -4735,6 +5121,14 @@ async function setup(ctx) {
         if (!bootstrap) return;
         editable.text = `${editable.text}\n\n${bootstrap}`;
         writeStatus(sessionID);
+        if (!process.execArgv.includes('--test')) {
+          try {
+            const promo = reconcileMusclePromotion(process.env, { cooldownDir: root ? path.join(root, '.sdlc') : null });
+            if (promo?.changed) {
+              console.error(`[sdlc-lean] auto-promoted MUSCLE pin -> ${promo.to}`);
+            }
+          } catch { /* fail-open */ }
+        }
       } catch (err) {
         console.error('[sdlc-lean] prompt hook failed, flagging context fallback:', err);
         _markPromptFallback(sessionID);

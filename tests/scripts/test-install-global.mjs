@@ -137,17 +137,18 @@ test('installs scripts/spec-check.mjs byte-identical and tracks it in the manife
   assert.ok(manifest.files.includes(path.join('scripts', 'spec-check.mjs')));
 });
 
-test('installs scripts/metric-gate.mjs, experiment-ledger.mjs, code-outline.mjs, rotate-muscle.mjs, and session-retro.mjs byte-identical', () => {
+test('installs scripts/metric-gate.mjs, experiment-ledger.mjs, code-outline.mjs, rotate-muscle.mjs, muscle-manager.mjs, and session-retro.mjs byte-identical', () => {
   const target = mkTmp('sdlc-rd-scripts-');
   const summary = mod.installGlobal({ repo: mod.repoRoot, target });
   assert.equal(summary.metricGate, 1);
   assert.equal(summary.experimentLedger, 1);
   assert.equal(summary.codeOutline, 1);
   assert.equal(summary.rotateMuscle, 1);
+  assert.equal(summary.muscleManager, 1);
   assert.equal(summary.sessionRetro, 1);
   assert.equal(summary.opencodeUpgrade, 1, 'the OpenCode release checker ships globally');
   const manifest = JSON.parse(fs.readFileSync(path.join(target, mod.MANIFEST), 'utf8'));
-  for (const name of ['metric-gate.mjs', 'experiment-ledger.mjs', 'code-outline.mjs', 'rotate-muscle.mjs', 'session-retro.mjs', 'opencode-upgrade.mjs']) {
+  for (const name of ['metric-gate.mjs', 'experiment-ledger.mjs', 'code-outline.mjs', 'rotate-muscle.mjs', 'muscle-manager.mjs', 'session-retro.mjs', 'opencode-upgrade.mjs']) {
     const installed = fs.readFileSync(path.join(target, 'scripts', name));
     const repoCopy = fs.readFileSync(path.join(mod.repoRoot, 'scripts', name));
     assert.ok(installed.equals(repoCopy), `${name} must be byte-identical`);

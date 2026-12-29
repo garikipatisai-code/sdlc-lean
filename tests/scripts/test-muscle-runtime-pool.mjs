@@ -621,4 +621,65 @@ test('recordCooldownOnFailure honors X-RateLimit-Reset (capped at 24h) and preve
   );
   assert.equal(r1.rotatedTo, 'opencode-go/iceman-contributor-free');
   assert.ok(Date.parse(r1.cooledUntil) <= now + 24 * 3600_000 + 5000, 'cooldown capped at 24h');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(cfgDir, 'muscle-pool.json'), 'utf8')).active_index, 2);
+});
+
+test('loadRuntimeMusclePool validates optional tier/reset_utc_hour/daily_cap and switch-muscle preserves them', async (t) => {
+  const switcher = await import(pathToFileURL(switchPath).href);
+  const xdg = mkTmp(t, 'sdlc-meta-xdg-');
+  const env = { XDG_CONFIG_HOME: xdg };
+  const validMetaPool = {
+    schema: 'sdlc-lean/muscle-pool@1',
+    updated_at: '2026-12-29T00:00:00.000Z',
+    slots: [
+      { id: 'opencode-go/subq-savant-1.4-free', variant: 'max', variants: 'max', probe_ok: true, tier: 1, reset_utc_hour: 0, daily_cap: 100 },
+      { id: 'opencode-go/iceman-contributor-free', variant: '', variants: '', probe_ok: true, tier: 3, reset_utc_hour: 23, daily_cap: 100000 },
+    ],
+  };
+  writePool(xdg, validMetaPool);
+  const loaded = plugin.loadRuntimeMusclePool(env);
+  assert.ok(loaded);
+  assert.equal(loaded.slots[0].tier, 1);
+  assert.equal(loaded.slots[0].reset_utc_hour, 0);
+  assert.equal(loaded.slots[0].daily_cap, 100);
+  assert.equal(loaded.slots[1].tier, 3);
+  assert.equal(loaded.slots[1].reset_utc_hour, 23);
+  assert.equal(loaded.slots[1].daily_cap, 100000);
+
+  // switch-muscle --runtime preserves metadata for unchanged bareIds
+  const catalog = [
+    { id: 'opencode-go/subq-savant-1.4-free', cost: { input: 0, output: 0 }, capabilities: { tools: true, tool_call: true, text: true } },
+    { id: 'opencode-go/iceman-contributor-free', cost: { input: 0, output: 0 }, capabilities: { tools: true, tool_call: true, text: true } },
+  ];
+  await switcher.switchMuscle({
+    runtime: true,
+    pool: 'opencode-go/subq-savant-1.4-free#max,opencode-go/iceman-contributor-free',
+    probeData: catalog,
+    syncAgents: false,
+    env,
+  });
+  const preserved = plugin.loadRuntimeMusclePool(env);
+  assert.equal(preserved.slots[0].tier, 1);
+  assert.equal(preserved.slots[0].reset_utc_hour, 0);
+  assert.equal(preserved.slots[0].daily_cap, 100);
+  assert.equal(preserved.slots[1].tier, 3);
+
+  // Invalid metadata rejected all-or-nothing
+  const invalidCases = [
+    { tier: 0 },
+    { tier: 4 },
+    { tier: 1.5 },
+    { reset_utc_hour: -1 },
+    { reset_utc_hour: 24 },
+    { daily_cap: -1 },
+    { daily_cap: 0 },
+    { daily_cap: 100001 },
+  ];
+  for (const bad of invalidCases) {
+    writePool(xdg, {
+      ...validMetaPool,
+      slots: [{ ...validMetaPool.slots[0], ...bad }, validMetaPool.slots[1]],
+    });
+    assert.equal(plugin.loadRuntimeMusclePool(env), null, JSON.stringify(bad));
+  }
 });

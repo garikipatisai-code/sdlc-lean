@@ -452,6 +452,7 @@ export const switchMuscle = async (options = {}) => {
       throw new Error('Cannot resolve runtime pool path (XDG_CONFIG_HOME must be absolute)');
     }
     const existingRt = loadRuntimeMusclePool(env);
+    const prevById = new Map((existingRt?.slots || []).map((slot) => [slot.id, slot]));
     const autoRotate = typeof options.autoRotate === 'boolean'
       ? options.autoRotate
       : (existingRt?.auto_rotate_on_429 === true);
@@ -460,13 +461,19 @@ export const switchMuscle = async (options = {}) => {
       updated_at: new Date().toISOString(),
       active_index: 0,
       ...(autoRotate ? { auto_rotate_on_429: true } : {}),
-      slots: parsedSlots.map((s) => ({
-        id: s.bareId,
-        variant: s.variant,
-        variants: s.variants,
-        probe_ok: true,
-        ...(options.skipProbe ? { probe_skipped: true } : {}),
-      })),
+      slots: parsedSlots.map((s) => {
+        const prev = prevById.get(s.bareId);
+        return {
+          id: s.bareId,
+          variant: s.variant,
+          variants: s.variants,
+          probe_ok: true,
+          ...(options.skipProbe ? { probe_skipped: true } : {}),
+          ...(prev && prev.tier !== undefined ? { tier: prev.tier } : {}),
+          ...(prev && prev.reset_utc_hour !== undefined ? { reset_utc_hour: prev.reset_utc_hour } : {}),
+          ...(prev && prev.daily_cap !== undefined ? { daily_cap: prev.daily_cap } : {}),
+        };
+      }),
     };
     let syncedAgents = { updated: [], skipped: true };
     if (!options.dryRun) {

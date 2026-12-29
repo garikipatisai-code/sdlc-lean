@@ -295,6 +295,15 @@ node scripts/switch-muscle.mjs --print-effective
 node ~/.config/opencode/scripts/rotate-muscle.mjs --dry-run   # preview only
 node ~/.config/opencode/scripts/rotate-muscle.mjs             # updates installed agents + active_index
 # (Or inside this repo: npm run switch:muscle -- --rotate --root /path/to/repo)
+
+# 4. Global daily quota state (~/.local/state/sdlc-lean/muscle-state.json, 0o600) & ratings
+npm run muscle -- status                          # scoreboard: tier, score (n), 7d OK%/stall/med-s, quota
+npm run muscle -- rate                            # update empirical scores from opencode.db (read-only)
+npm run muscle -- select                          # promote to highest-ranked ready slot immediately
+npm run muscle -- exhaust active                  # mark daily_exhausted until UTC reset and rotate
+npm run muscle -- clear all                       # reset cooling/exhausted locks and strikes
+npm run muscle -- set-tier 0 1 --reset-hour 0     # set tier (1..3), reset hour (0..23), optional --daily-cap
+# Header-less 429s escalate 5m -> 30m -> next UTC reset; Turn-1 root sessions auto-promote when locks expire.
 ```
 
 OpenCode hot-reloads updated `~/.config/opencode/agents/*.md` automatically on live `429` retry-hook rotation (restart OpenCode once after installing new plugin hooks). When free model availability changes later, just re-run step 1 with the new 1–8 slots — no git commit required.

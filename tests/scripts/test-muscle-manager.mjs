@@ -376,3 +376,69 @@ test('node --test workers with default process.env never mutate global muscle-st
   assert.equal(res.handled, true);
   assert.equal(fs.existsSync(path.join(stateHome, 'sdlc-lean', 'muscle-state.json')), false);
 });
+
+test('opencode-go retryAfterMs (>=30m) and Retry-After header classify daily exhaustion on strike 1', () => {
+  const now = Date.UTC(2026, 11, 29, 16, 52, 22);
+  const empty = { schema: plugin.MUSCLE_STATE_SCHEMA, updated_at: null, slots: {} };
+
+  // Real opencode-go/beam-contributor 429 payload: generic message, no x-ratelimit headers, retryAfterMs until 00:00Z
+  const opencodeGo = plugin.recordMuscleFailureInState(
+    empty,
+    'opencode-go/beam-contributor',
+    {
+      type: 'provider.rate-limit',
+      status: 429,
+      message: 'Rate limit exceeded. Please try again later.',
+      response: { body: '{"error":{"type":"rate_limit_error","message":"Rate limit exceeded. Please try again later."}}' },
+      retryAfterMs: 25_658_000,
+    },
+    { nowMs: now, resetUtcHour: 0 },
+  );
+  assert.equal(opencodeGo.status, 'daily_exhausted');
+  assert.equal(opencodeGo.dailyExhausted, true);
+  assert.equal(opencodeGo.strikes, 1);
+  assert.equal(opencodeGo.blockedUntilMs, now + 25_658_000);
+
+  // Short burst retryAfterMs (15s) stays transient strike 1 (5m default), NOT daily exhausted
+  const shortBurst = plugin.recordMuscleFailureInState(
+    empty,
+    'opencode-go/beam-contributor',
+    { type: 'provider.rate-limit', status: 429, retryAfterMs: 15_000 },
+    { nowMs: now },
+  );
+  assert.equal(shortBurst.status, 'cooling');
+  assert.equal(shortBurst.dailyExhausted, false);
+  assert.equal(shortBurst.blockedUntilMs, now + 5 * 60_000);
+
+  // RFC 9110 Retry-After HTTP-date (>= 30m) also triggers immediate daily exhaustion, clamped at 24h
+  const httpDate = plugin.recordMuscleFailureInState(
+    empty,
+    'opencode-go/iceman-contributor-free',
+    {
+      status: 429,
+      response: { headers: { 'Retry-After': 'Wed, 30 Dec 2026 00:00:00 GMT' } },
+    },
+    { nowMs: now },
+  );
+  assert.equal(httpDate.status, 'daily_exhausted');
+  assert.equal(httpDate.dailyExhausted, true);
+  assert.equal(httpDate.blockedUntilMs, Date.UTC(2026, 11, 30, 0, 0, 0));
+
+  // Hostile/negative/zero retryAfterMs fails safe; excessive value clamps at 24h
+  const hostile = plugin.recordMuscleFailureInState(
+    empty,
+    'opencode-go/beam-contributor',
+    { status: 429, retryAfterMs: -100, response: { headers: { 'Retry-After': '0' } } },
+    { nowMs: now },
+  );
+  assert.equal(hostile.status, 'cooling');
+  assert.equal(hostile.dailyExhausted, false);
+  const clamped = plugin.recordMuscleFailureInState(
+    empty,
+    'opencode-go/beam-contributor',
+    { status: 429, retryAfterMs: 999_999_999_999 },
+    { nowMs: now },
+  );
+  assert.equal(clamped.dailyExhausted, true);
+  assert.equal(clamped.blockedUntilMs, now + 24 * 3600_000);
+});

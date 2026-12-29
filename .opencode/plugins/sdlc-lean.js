@@ -3454,6 +3454,27 @@ const _parseResetEpochMs = (raw) => {
   return NaN;
 };
 
+const _parseDirectRetryMs = (raw) => {
+  if (raw === undefined || raw === null || raw === '') return NaN;
+  const n = typeof raw === 'number' ? raw : Number(String(raw).trim());
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : NaN;
+};
+
+const _parseRetryAfterHeaderMs = (raw, nowMs) => {
+  if (raw === undefined || raw === null || raw === '') return NaN;
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) && raw > 0 ? Math.floor(raw * 1000) : NaN;
+  }
+  const s = String(raw).trim();
+  if (s === '') return NaN;
+  if (/^[+-]?\d+(\.\d+)?$/.test(s)) {
+    const secs = Number(s);
+    return Number.isFinite(secs) && secs > 0 ? Math.floor(secs * 1000) : NaN;
+  }
+  const dateMs = Date.parse(s);
+  return Number.isFinite(dateMs) && dateMs > nowMs ? dateMs - nowMs : NaN;
+};
+
 const _parseRateLimitInfo = (err, nowMs = Date.now()) => {
   const defaultUntil = nowMs + DEFAULT_COOLDOWN_MS;
   if (!err || typeof err !== 'object' || Array.isArray(err)) {
@@ -3475,14 +3496,32 @@ const _parseRateLimitInfo = (err, nowMs = Date.now()) => {
   const remaining = _getHeaderCI(metaHeaders, 'x-ratelimit-remaining') ?? _getHeaderCI(respHeaders, 'x-ratelimit-remaining');
   const rawReset = _getHeaderCI(metaHeaders, 'x-ratelimit-reset') ?? _getHeaderCI(respHeaders, 'x-ratelimit-reset');
   const resetMs = _parseResetEpochMs(rawReset);
+  const directRetryMs = _parseDirectRetryMs(
+    err.retryAfterMs ?? err.retry_after_ms ?? bodyErr?.retryAfterMs ?? bodyErr?.retry_after_ms,
+  );
+  const headerRetryMs = _parseRetryAfterHeaderMs(
+    _getHeaderCI(metaHeaders, 'retry-after') ?? _getHeaderCI(respHeaders, 'retry-after'),
+    nowMs,
+  );
+  const retryAfterDeltaMs = Math.max(
+    Number.isFinite(directRetryMs) ? directRetryMs : -1,
+    Number.isFinite(headerRetryMs) ? headerRetryMs : -1,
+  );
+  const hasRetryAfter = retryAfterDeltaMs > 0;
+  const retryResetMs = hasRetryAfter ? nowMs + retryAfterDeltaMs : NaN;
+  const effectiveResetMs = Math.max(
+    Number.isFinite(resetMs) ? resetMs : -1,
+    Number.isFinite(retryResetMs) ? retryResetMs : -1,
+  );
   const dailyExhausted = /free-models-per-day/i.test(msg)
     || limitSource === 'openrouter_free_tier_daily'
-    || (String(remaining ?? '').trim() === '0' && Number.isFinite(resetMs) && resetMs > defaultUntil);
+    || (String(remaining ?? '').trim() === '0' && Number.isFinite(resetMs) && resetMs > defaultUntil)
+    || (hasRetryAfter && retryAfterDeltaMs >= ESCALATED_COOLDOWN_MS);
   let cooldownUntilMs = defaultUntil;
   let explicitResetMs = null;
-  if (Number.isFinite(resetMs) && resetMs > nowMs) {
-    explicitResetMs = Math.min(resetMs, nowMs + MAX_DAILY_COOLDOWN_MS);
-    cooldownUntilMs = Math.min(Math.max(resetMs, defaultUntil), nowMs + MAX_DAILY_COOLDOWN_MS);
+  if (effectiveResetMs > nowMs) {
+    explicitResetMs = Math.min(effectiveResetMs, nowMs + MAX_DAILY_COOLDOWN_MS);
+    cooldownUntilMs = Math.min(Math.max(effectiveResetMs, defaultUntil), nowMs + MAX_DAILY_COOLDOWN_MS);
   }
   return { cooldownUntilMs, dailyExhausted, explicitResetMs };
 };

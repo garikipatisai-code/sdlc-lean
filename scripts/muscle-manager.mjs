@@ -32,6 +32,7 @@ const PRIOR_SPEED = 0.70;
 const PRIOR_QUOTA_PENALTY = 0.10;
 const MAX_MANUAL_HOURS = 24;
 const MAX_MS = MAX_MANUAL_HOURS * 60 * 60 * 1000;
+const STRIKE_WINDOW_MS = 2 * 60 * 60 * 1000;
 const MUSCLE_AGENTS = Object.freeze(['explorer', 'implementer', 'test-writer', 'debugger', 'verifier']);
 const EDIT_TOOLS = new Set(['edit', 'write', 'patch', 'apply_patch']);
 const RATE_LIMIT_RE = /\b429\b|rate.?limit|too many requests|free-models-per-day/i;
@@ -408,7 +409,21 @@ const _expireStateForDisplay = (state, nowMs) => {
     if (entry.status && entry.status !== 'ready') {
       const exp = Date.parse(entry.blocked_until || '');
       if (!entry.blocked_until || !Number.isFinite(exp) || exp <= nowMs) {
-        slots[id] = { ...entry, status: 'ready', blocked_until: null, strikes: 0, strike_window_start: null };
+        const prevWindowMs = Date.parse(typeof entry.strike_window_start === 'string' ? entry.strike_window_start : '');
+        const windowExpired = !Number.isFinite(prevWindowMs) || (nowMs - prevWindowMs) > STRIKE_WINDOW_MS;
+        const resetStrikes = entry.status === 'daily_exhausted' || windowExpired;
+        slots[id] = {
+          ...entry,
+          status: 'ready',
+          blocked_until: null,
+          ...(resetStrikes ? { strikes: 0, strike_window_start: null } : {}),
+        };
+        continue;
+      }
+    } else if (Number.isInteger(entry.strikes) && entry.strikes > 0) {
+      const prevWindowMs = Date.parse(typeof entry.strike_window_start === 'string' ? entry.strike_window_start : '');
+      if (!Number.isFinite(prevWindowMs) || (nowMs - prevWindowMs) > STRIKE_WINDOW_MS) {
+        slots[id] = { ...entry, strikes: 0, strike_window_start: null };
         continue;
       }
     }
@@ -452,6 +467,7 @@ const _buildScoreboardRows = (rt, state, nowMs) => {
       id: slot.id,
       tier,
       reset_utc_hour: Number.isInteger(slot.reset_utc_hour) ? slot.reset_utc_hour : 0,
+      reset_mode: slot.reset_mode === 'rolling' ? 'rolling' : 'utc',
       ...(Number.isInteger(slot.daily_cap) ? { daily_cap: slot.daily_cap } : {}),
       score,
       sample_n: sampleN,
@@ -508,7 +524,7 @@ const _printHelp = () => {
     '  select [--dry-run] [--json]',
     '  exhaust <idx|id|active> [--hours <N>|--until <ISO>|--utc-midnight] [--dry-run] [--json]',
     '  clear <idx|id|all> [--json]',
-    '  set-tier <idx|id> <1|2|3> [--reset-hour <0..23>] [--daily-cap <N>] [--json]',
+    '  set-tier <idx|id> <1|2|3> [--reset-hour <0..23>] [--reset-mode <utc|rolling>] [--daily-cap <N>] [--json]',
     '  --help, -h',
   ].join('\n'));
 };
@@ -523,7 +539,7 @@ const _parseFlags = (args) => {
     else if (a === '--utc-midnight') flags.utcMidnight = true;
     else if (a === '--force-python') flags.forcePython = true;
     else if (a === '--help' || a === '-h') flags.help = true;
-    else if (a === '--days' || a === '--db' || a === '--hours' || a === '--until' || a === '--reset-hour' || a === '--daily-cap') {
+    else if (a === '--days' || a === '--db' || a === '--hours' || a === '--until' || a === '--reset-hour' || a === '--reset-mode' || a === '--daily-cap') {
       const val = args[++i];
       if (val === undefined) throw new Error(`${a} requires a value`);
       flags[a.slice(2)] = val;
@@ -636,6 +652,8 @@ const _runCli = async () => {
         return 2;
       }
       untilMs = nowMs + Math.round(hrs * 3600_000);
+    } else if (!flags.utcMidnight && slot.reset_mode === 'rolling') {
+      untilMs = nowMs + MAX_MS;
     } else {
       const hour = flags.utcMidnight ? 0 : (Number.isInteger(slot.reset_utc_hour) ? slot.reset_utc_hour : 0);
       untilMs = Math.min(plugin.computeNextUtcResetMs(nowMs, hour), nowMs + MAX_MS);
@@ -734,6 +752,14 @@ const _runCli = async () => {
       }
       updatedSlot.reset_utc_hour = hr;
     }
+    if (flags['reset-mode'] !== undefined) {
+      const mode = String(flags['reset-mode']).trim();
+      if (mode !== 'utc' && mode !== 'rolling') {
+        console.error(`[muscle-manager] --reset-mode must be utc or rolling: ${flags['reset-mode']}`);
+        return 2;
+      }
+      updatedSlot.reset_mode = mode;
+    }
     if (flags['daily-cap'] !== undefined) {
       const cap = Number(flags['daily-cap']);
       if (!Number.isInteger(cap) || cap < 1 || cap > 100000) {
@@ -752,7 +778,7 @@ const _runCli = async () => {
     };
     writeRuntimePoolAtomic(poolPath, record, plugin.RUNTIME_POOL_MAX_BYTES);
     if (flags.json) console.log(JSON.stringify({ ok: true, index: idx, pin: rt.pins[idx], slot: updatedSlot }));
-    else console.log(`updated slot ${idx} (${rt.pins[idx]}): tier=T${tier}${updatedSlot.reset_utc_hour !== undefined ? ` reset_utc_hour=${updatedSlot.reset_utc_hour}` : ''}${updatedSlot.daily_cap !== undefined ? ` daily_cap=${updatedSlot.daily_cap}` : ''}`);
+    else console.log(`updated slot ${idx} (${rt.pins[idx]}): tier=T${tier}${updatedSlot.reset_utc_hour !== undefined ? ` reset_utc_hour=${updatedSlot.reset_utc_hour}` : ''}${updatedSlot.reset_mode !== undefined ? ` reset_mode=${updatedSlot.reset_mode}` : ''}${updatedSlot.daily_cap !== undefined ? ` daily_cap=${updatedSlot.daily_cap}` : ''}`);
     return 0;
   }
 

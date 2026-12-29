@@ -471,6 +471,7 @@ export const switchMuscle = async (options = {}) => {
           ...(options.skipProbe ? { probe_skipped: true } : {}),
           ...(prev && prev.tier !== undefined ? { tier: prev.tier } : {}),
           ...(prev && prev.reset_utc_hour !== undefined ? { reset_utc_hour: prev.reset_utc_hour } : {}),
+          ...(prev && prev.reset_mode !== undefined ? { reset_mode: prev.reset_mode } : {}),
           ...(prev && prev.daily_cap !== undefined ? { daily_cap: prev.daily_cap } : {}),
         };
       }),

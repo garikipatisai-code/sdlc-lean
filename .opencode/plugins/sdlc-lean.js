@@ -3531,6 +3531,7 @@ export const recordMuscleFailureInState = (state, slotId, err, opts = {}) => {
   const resetUtcHour = Number.isInteger(opts?.resetUtcHour) && opts.resetUtcHour >= 0 && opts.resetUtcHour <= 23
     ? opts.resetUtcHour
     : 0;
+  const resetMode = opts?.resetMode === 'rolling' ? 'rolling' : 'utc';
   const prevSlots = {};
   if (_isMusclePlainObject(state?.slots)) {
     for (const [k, v] of Object.entries(state.slots)) {
@@ -3550,7 +3551,9 @@ export const recordMuscleFailureInState = (state, slotId, err, opts = {}) => {
   }
   const prev = prevSlots[bareId] || {};
   const info = _parseRateLimitInfo(err, nowMs);
-  const nextResetMs = Math.min(computeNextUtcResetMs(nowMs, resetUtcHour), nowMs + MAX_DAILY_COOLDOWN_MS);
+  const nextResetMs = resetMode === 'rolling'
+    ? nowMs + MAX_DAILY_COOLDOWN_MS
+    : Math.min(computeNextUtcResetMs(nowMs, resetUtcHour), nowMs + MAX_DAILY_COOLDOWN_MS);
   const prevWindowMs = Date.parse(typeof prev.strike_window_start === 'string' ? prev.strike_window_start : '');
   const inWindow = Number.isFinite(prevWindowMs) && (nowMs - prevWindowMs) >= 0 && (nowMs - prevWindowMs) <= STRIKE_WINDOW_MS;
   const strikes = (inWindow && Number.isInteger(prev.strikes) && prev.strikes >= 0 ? prev.strikes : 0) + 1;
@@ -3708,13 +3711,22 @@ export const reconcileMusclePromotion = (env = process.env, opts = {}) => {
       if (entry.status && entry.status !== 'ready') {
         const exp = Date.parse(typeof entry.blocked_until === 'string' ? entry.blocked_until : '');
         if (!entry.blocked_until || !Number.isFinite(exp) || exp <= nowMs) {
+          const prevWindowMs = Date.parse(typeof entry.strike_window_start === 'string' ? entry.strike_window_start : '');
+          const windowExpired = !Number.isFinite(prevWindowMs) || (nowMs - prevWindowMs) > STRIKE_WINDOW_MS;
+          const resetStrikes = entry.status === 'daily_exhausted' || windowExpired;
           nextSlots[id] = {
             ...entry,
             status: 'ready',
             blocked_until: null,
-            strikes: 0,
-            strike_window_start: null,
+            ...(resetStrikes ? { strikes: 0, strike_window_start: null } : {}),
           };
+          expired += 1;
+          continue;
+        }
+      } else if (Number.isInteger(entry.strikes) && entry.strikes > 0) {
+        const prevWindowMs = Date.parse(typeof entry.strike_window_start === 'string' ? entry.strike_window_start : '');
+        if (!Number.isFinite(prevWindowMs) || (nowMs - prevWindowMs) > STRIKE_WINDOW_MS) {
+          nextSlots[id] = { ...entry, strikes: 0, strike_window_start: null };
           expired += 1;
           continue;
         }
@@ -3826,9 +3838,10 @@ export const recordCooldownOnFailure = (event, root, env = process.env) => {
     const skipGlobalState = env === process.env && _isNodeTestProcess();
     const failedSlot = hasRt && failedId ? rt.slots.find((s) => s.id === failedId) : null;
     const resetUtcHour = Number.isInteger(failedSlot?.reset_utc_hour) ? failedSlot.reset_utc_hour : 0;
+    const resetMode = failedSlot?.reset_mode === 'rolling' ? 'rolling' : 'utc';
     const prevState = skipGlobalState ? _emptyMuscleState() : loadMuscleState(env);
     const stateRes = failedId
-      ? recordMuscleFailureInState(prevState, failedId, errPayload, { nowMs, resetUtcHour })
+      ? recordMuscleFailureInState(prevState, failedId, errPayload, { nowMs, resetUtcHour, resetMode })
       : null;
     if (stateRes && !skipGlobalState) {
       try { saveMuscleState(stateRes.nextState, env); } catch { /* fail-open */ }
@@ -4089,11 +4102,13 @@ export const loadRuntimeMusclePool = (env = process.env, explicitPath) => {
       seenIds.add(id);
       if (slot.tier !== undefined && (!Number.isInteger(slot.tier) || slot.tier < 1 || slot.tier > 3)) return null;
       if (slot.reset_utc_hour !== undefined && (!Number.isInteger(slot.reset_utc_hour) || slot.reset_utc_hour < 0 || slot.reset_utc_hour > 23)) return null;
+      if (slot.reset_mode !== undefined && slot.reset_mode !== 'utc' && slot.reset_mode !== 'rolling') return null;
       if (slot.daily_cap !== undefined && (!Number.isInteger(slot.daily_cap) || slot.daily_cap < 1 || slot.daily_cap > 100000)) return null;
       const entry = { id, variant, variants, probe_ok: true };
       if (slot.probe_skipped === true) entry.probe_skipped = true;
       if (slot.tier !== undefined) entry.tier = slot.tier;
       if (slot.reset_utc_hour !== undefined) entry.reset_utc_hour = slot.reset_utc_hour;
+      if (slot.reset_mode !== undefined) entry.reset_mode = slot.reset_mode;
       if (slot.daily_cap !== undefined) entry.daily_cap = slot.daily_cap;
       validatedSlots.push(entry);
       pins.push(variant ? `${id}#${variant}` : id);

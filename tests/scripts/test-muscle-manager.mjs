@@ -442,3 +442,78 @@ test('opencode-go retryAfterMs (>=30m) and Retry-After header classify daily exh
   assert.equal(clamped.dailyExhausted, true);
   assert.equal(clamped.blockedUntilMs, now + 24 * 3600_000);
 });
+
+test('reconcileMusclePromotion preserves strikes across short cooling expiry so header-less 429s escalate 1->2->3', (t) => {
+  const xdg = mkTmp(t, 'sdlc-strikes-xdg-');
+  const env = { ...process.env, XDG_CONFIG_HOME: xdg };
+  delete env.XDG_STATE_HOME;
+  const s0 = 'console-nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b';
+  const s1 = 'opencode-go/iceman-contributor-free';
+  writePool(xdg, {
+    schema: 'sdlc-lean/muscle-pool@1',
+    updated_at: '2026-12-29T00:00:00.000Z',
+    active_index: 1,
+    auto_rotate_on_429: true,
+    slots: [
+      { id: s0, variant: 'high', variants: 'none|low|high', probe_ok: true, tier: 1, reset_mode: 'rolling' },
+      { id: s1, variant: '', variants: '', probe_ok: true, tier: 2 },
+    ],
+  });
+  seedAgents(xdg, s1);
+
+  const t0 = Date.UTC(2026, 11, 29, 23, 40, 0);
+  // Strike 1 (5m cooling)
+  const r1 = plugin.recordMuscleFailureInState(plugin.loadMuscleState(env), s0, { status: 429, message: 'Too Many Requests' }, { nowMs: t0, resetMode: 'rolling' });
+  assert.equal(r1.strikes, 1);
+  assert.equal(r1.status, 'cooling');
+  plugin.saveMuscleState(r1.nextState, env);
+
+  // At t0 + 6m, cooling expires — reconcileMusclePromotion must NOT wipe strikes within 2h window
+  const promo1 = plugin.reconcileMusclePromotion(env, { nowMs: t0 + 6 * 60_000 });
+  assert.equal(promo1.changed, true);
+  assert.equal(promo1.to, `${s0}#high`);
+  const stAfter1 = plugin.loadMuscleState(env);
+  assert.equal(stAfter1.slots[s0].status, 'ready');
+  assert.equal(stAfter1.slots[s0].strikes, 1);
+
+  // Strike 2 at t0 + 7m escalates to 30m cooling (NOT reset back to Strike 1!)
+  const r2 = plugin.recordMuscleFailureInState(stAfter1, s0, { status: 429, message: 'Too Many Requests' }, { nowMs: t0 + 7 * 60_000, resetMode: 'rolling' });
+  assert.equal(r2.strikes, 2);
+  assert.equal(r2.status, 'cooling');
+  assert.equal(r2.blockedUntilMs, t0 + 37 * 60_000);
+  plugin.saveMuscleState(r2.nextState, env);
+
+  // At t0 + 38m, cooling expires with strikes still 2
+  plugin.reconcileMusclePromotion(env, { nowMs: t0 + 38 * 60_000 });
+  const stAfter2 = plugin.loadMuscleState(env);
+  assert.equal(stAfter2.slots[s0].strikes, 2);
+
+  // Strike 3 at t0 + 39m locks daily_exhausted for full rolling 24h (even though 00:00Z was crossed!)
+  const t3 = t0 + 39 * 60_000;
+  const r3 = plugin.recordMuscleFailureInState(stAfter2, s0, { status: 429, message: 'Too Many Requests' }, { nowMs: t3, resetMode: 'rolling' });
+  assert.equal(r3.strikes, 3);
+  assert.equal(r3.status, 'daily_exhausted');
+  assert.equal(r3.dailyExhausted, true);
+  assert.equal(r3.blockedUntilMs, t3 + 24 * 3600_000);
+  plugin.saveMuscleState(r3.nextState, env);
+
+  // After rolling 24h expires, daily_exhausted clears AND resets strikes to 0
+  plugin.reconcileMusclePromotion(env, { nowMs: t3 + 24 * 3600_000 + 1000 });
+  const stAfterReset = plugin.loadMuscleState(env);
+  assert.equal(stAfterReset.slots[s0].status, 'ready');
+  assert.equal(stAfterReset.slots[s0].strikes, 0);
+
+  // set-tier --reset-mode rolling + exhaust without --hours/--until defaults to rolling 24h
+  const setMode = spawnSync(process.execPath, [managerPath, 'set-tier', '1', '2', '--reset-mode', 'rolling', '--json'], { encoding: 'utf8', env });
+  assert.equal(setMode.status, 0, setMode.stderr);
+  assert.equal(JSON.parse(setMode.stdout).slot.reset_mode, 'rolling');
+
+  const badMode = spawnSync(process.execPath, [managerPath, 'set-tier', '1', '2', '--reset-mode', 'weekly'], { encoding: 'utf8', env });
+  assert.equal(badMode.status, 2);
+
+  const beforeEx = Date.now();
+  const exRoll = spawnSync(process.execPath, [managerPath, 'exhaust', '1', '--dry-run', '--json'], { encoding: 'utf8', env });
+  assert.equal(exRoll.status, 0, exRoll.stderr);
+  const blockedMs = Date.parse(JSON.parse(exRoll.stdout).blocked_until);
+  assert.ok(blockedMs >= beforeEx + 23.9 * 3600_000 && blockedMs <= beforeEx + 24.1 * 3600_000, 'rolling exhaust defaults to ~24h');
+});

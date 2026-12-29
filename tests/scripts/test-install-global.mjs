@@ -145,8 +145,9 @@ test('installs scripts/metric-gate.mjs, experiment-ledger.mjs, code-outline.mjs,
   assert.equal(summary.codeOutline, 1);
   assert.equal(summary.rotateMuscle, 1);
   assert.equal(summary.sessionRetro, 1);
+  assert.equal(summary.opencodeUpgrade, 1, 'the OpenCode release checker ships globally');
   const manifest = JSON.parse(fs.readFileSync(path.join(target, mod.MANIFEST), 'utf8'));
-  for (const name of ['metric-gate.mjs', 'experiment-ledger.mjs', 'code-outline.mjs', 'rotate-muscle.mjs', 'session-retro.mjs']) {
+  for (const name of ['metric-gate.mjs', 'experiment-ledger.mjs', 'code-outline.mjs', 'rotate-muscle.mjs', 'session-retro.mjs', 'opencode-upgrade.mjs']) {
     const installed = fs.readFileSync(path.join(target, 'scripts', name));
     const repoCopy = fs.readFileSync(path.join(mod.repoRoot, 'scripts', name));
     assert.ok(installed.equals(repoCopy), `${name} must be byte-identical`);

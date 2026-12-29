@@ -46,6 +46,7 @@ Classify, run, announce route in 1 line. Pipeline first.
 - Research/SOTA → `deep-research`. Options → `option-selection`.
 - Experiment → `research-protocol` (frozen).
 - Many tasks → `dispatching-parallel-agents`.
+- OpenCode host release/update → `dependency-upgrade` (OpenCode release-adoption runbook).
 - Colab run/release → `colab-lifecycle`.
 - Model routing → orchestrator Model routing.
 

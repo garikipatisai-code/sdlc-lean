@@ -1,6 +1,6 @@
 ---
 name: dependency-upgrade
-description: Use when upgrading a dependency or a major version, or clearing version drift - so a bump cannot silently break the build or runtime
+description: Use when upgrading a dependency or a major version, clearing version drift, or adopting a new OpenCode host release - so a bump cannot silently break the build or runtime
 ---
 
 # Dependency Upgrade
@@ -26,6 +26,7 @@ One bump at a time, with the suite green between steps. Core seam: all work cons
 - CycloneDX SBOM: generate before/after and diff to confirm scope.
 - OSV: advisory source and CI scan; record OSV IDs.
 - Detail and guardrails: `references/upgrade-method.md`.
+- OpenCode host releases: follow `references/opencode-release-adoption.md`; start with `node ~/.config/opencode/scripts/opencode-upgrade.mjs check` (repo: `node scripts/opencode-upgrade.mjs check`); global install and push stay authorization-gated.
 
 ## Rules
 

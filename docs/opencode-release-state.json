@@ -1,0 +1,7 @@
+{
+  "schema": "sdlc-lean/opencode-release-state@1",
+  "adopted": "v2.7.0",
+  "adopted_at": "2026-12-29",
+  "design": "docs/design/0014-opencode-270-adoption.md",
+  "release_url": "https://github.com/anomalyco/opencode/releases/tag/v2.7.0"
+}

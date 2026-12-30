@@ -102,6 +102,10 @@ export const SKILLS = {
     reason: 'state is covered by compaction/trust tests',
   },
   'option-selection': { probe: 'routing-option' },
+  'project-rsi': {
+    exempt: true,
+    reason: 'external-repo RSI loop needs target workload and human gates; contract-only (AC2)',
+  },
   'receiving-code-review': {
     exempt: true,
     reason: 'covered indirectly by the execution review probe',
@@ -149,6 +153,7 @@ export const COMMANDS = {
   refactor: { probe: 'routing-refactor' },
   release: { probe: 'command-release' },
   'reverse-engineer': { probe: 'command-reverse-engineer' },
+  rsi: { exempt: true, reason: 'command doc is static markdown invoking project-rsi; no model probe' },
   'sdlc-lean': { probe: 'activation-status' },
   'security-audit': { probe: 'command-security-audit' },
 };

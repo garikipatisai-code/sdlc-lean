@@ -146,6 +146,7 @@ Every pipeline also has an explicit slash command when you want determinism:
 | `/refactor <what>` | impact → decompose → implement → verify |
 | `/security-audit [scope]` | audit → scan → dead-code → report (read-only) |
 | `/reverse-engineer [target]` | route → analyze → validate → report (read-only) |
+| `/rsi <goal>` | Project RSI on an **external** repo only (self-guard → 4-layer dossier → baseline → Tier 1–4 ratchet; never `sdlc-lean`) |
 | `/game <what>` | design → plan → build → perf/a11y gate → ship |
 | `/preview <what>` | read-only preview → goal/steps/files/risk/check → human approval (never implements) |
 | `/release <what>` | read-only diff/PRs → draft notes → version bump → hand off (never publishes) |
@@ -198,13 +199,14 @@ node scripts/spec-check.mjs approve docs/plans/<slug>.md --machine --envelope <e
 
 ## 5. Skills & agents reference
 
-| Skills (56) | Purpose |
+| Skills (57) | Purpose |
 |---|---|
 | `using-sdlc-lean` | Router: infers pipeline + scrutiny; owns the one holistic core (`retrieve → verify → merge → prove`) consumed by pointer, never forked |
 | `docx` · `xlsx` · `pptx` · `pdf` · `mobile` · `a11y-deep` · `webapp-testing` · `mcp-builder` · `data-eng` · `mlops` · `db` · `compliance` · `iac` · `k8s` · `cicd` · `observability` | 16 thin domain skills: one provenance snapshot, budgets and merger defined once in the core; no local reimplementation |
 | `research-protocol` | Empirical experiments: frozen protocol, device locks, evidence bundle, provenance (null counts as done); phase ledger (`scripts/research/phase.mjs`) for absolute UTC deadlines, observation allowance, cumulative limits, recovery authorization, delegation scope, durable handoff |
 | `autonomous-loop` | Goal-driven loop protocol: budgets, stop rules, give-up-honestly report; checkpoints stay informational inside an approved phase, continuation never opens a new phase |
 | `option-selection` | Research-first decisions: binary criteria matrix → pick → record; swap order for two options. |
+| `project-rsi` | Bounded RSI on external repos only (never `sdlc-lean`): 4-layer dossier, characterization lock, Tier 1–4 escalation, `diff-oracle` parity, human-merged `rsi/<slug>` worktree (`/rsi`) |
 | `colab-lifecycle` | Colab runtime lifecycle (prepare → connect → inspect → execute → persist → release → verify): pinned capability matrix, release-evidence ladder, incident protocol; deterministic guards against kill-as-teardown and `/content` deletion |
 | `reverse-engineering` | Shipped-artifact reverse engineering: REA engine ladder (pinned, not vendored), full target routing with recovery and release-availability notes, evidence discipline, S-tier reconstruction gates, competitor best-of matrix, `/reverse-engineer` command |
 | `frontend-design` | Distinctive UI build (adapted anthropics, Apache-2.0) |
@@ -316,6 +318,10 @@ All helpers install to `~/.config/opencode/scripts/` and work from any repositor
 # Multi-pillar metric regression gate (exit 0 PASS, 1 FAIL, 2 error/tamper)
 node ~/.config/opencode/scripts/metric-gate.mjs freeze --current metrics/cur.json --rules metrics/rules.json --out metrics/frozen.json --commit <sha>
 node ~/.config/opencode/scripts/metric-gate.mjs check --baseline metrics/frozen.json --current metrics/cur.json
+
+# Project RSI gates — external repos ONLY (exit 2 refuses sdlc-lean, ~/.config/opencode, ~/.local/state/sdlc-lean)
+node ~/.config/opencode/scripts/rsi-gate.mjs check-target --root .
+node ~/.config/opencode/scripts/rsi-gate.mjs status --root .
 
 # Cross-session experiment & dead-end ledger (.sdlc/experiments.jsonl, injected on compaction)
 node ~/.config/opencode/scripts/experiment-ledger.mjs log --hypothesis "..." --verdict kept|reverted|dead_end|inconclusive --why "..." --metrics '{"k":1}'

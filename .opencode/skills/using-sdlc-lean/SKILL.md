@@ -48,6 +48,7 @@ Classify, run, announce route in 1 line. Pipeline first.
 - Many tasks → `dispatching-parallel-agents`.
 - OpenCode host release/update → `dependency-upgrade` (OpenCode release-adoption runbook).
 - Colab run/release → `colab-lifecycle`.
+- Project RSI ("recursively improve", "/rsi") → `project-rsi` (external repos only, never self).
 - Model routing → orchestrator Model routing.
 
 Ambiguous? Pick safer route.

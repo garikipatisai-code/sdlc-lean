@@ -54,6 +54,7 @@ const SOURCES = [
   { from: 'scripts/spec-check.mjs', to: 'scripts/spec-check.mjs', kind: 'file', key: 'specCheck' },
   { from: 'scripts/host-evidence.mjs', to: 'scripts/host-evidence.mjs', kind: 'file', key: 'hostEvidence' },
   { from: 'scripts/metric-gate.mjs', to: 'scripts/metric-gate.mjs', kind: 'file', key: 'metricGate' },
+  { from: 'scripts/rsi-gate.mjs', to: 'scripts/rsi-gate.mjs', kind: 'file', key: 'rsiGate' },
   { from: 'scripts/experiment-ledger.mjs', to: 'scripts/experiment-ledger.mjs', kind: 'file', key: 'experimentLedger' },
   { from: 'scripts/code-outline.mjs', to: 'scripts/code-outline.mjs', kind: 'file', key: 'codeOutline' },
   { from: 'scripts/rotate-muscle.mjs', to: 'scripts/rotate-muscle.mjs', kind: 'file', key: 'rotateMuscle' },
@@ -132,7 +133,7 @@ export const installGlobal = ({ repo = repoRoot, target = defaultTarget() } = {}
   const previous = readManifest(target);
   const installed = [];
   const skipped = new Set();
-  const summary = { skills: 0, agents: 0, commands: 0, plugin: 0, tui: 0, specCheck: 0, hostEvidence: 0, metricGate: 0, experimentLedger: 0, codeOutline: 0, rotateMuscle: 0, muscleManager: 0, sessionRetro: 0, opencodeUpgrade: 0, research: 0, envelope: 0, autonomy: 0, ledger: 0, pruned: 0 };
+  const summary = { skills: 0, agents: 0, commands: 0, plugin: 0, tui: 0, specCheck: 0, hostEvidence: 0, metricGate: 0, rsiGate: 0, experimentLedger: 0, codeOutline: 0, rotateMuscle: 0, muscleManager: 0, sessionRetro: 0, opencodeUpgrade: 0, research: 0, envelope: 0, autonomy: 0, ledger: 0, pruned: 0 };
   const source = gitSource(repo);
 
   for (const src of SOURCES) {
@@ -232,7 +233,7 @@ if (isMain) {
     const dirtySuffix = s.dirty === true ? ' (dirty working tree — commit and reinstall)' : (s.dirty === false ? ' (clean)' : '');
     console.log(`  source: ${commitShort}${dirtySuffix}`);
     const pinSuffix = s.runtimePin ? ` · runtime-pin ${s.runtimePin}` : '';
-    console.log(`  skills ${s.skills} · agents ${s.agents} · commands ${s.commands} · plugin ${s.plugin ? 'yes' : 'no'} · tui ${s.tui} · spec-check ${s.specCheck ? 'yes' : 'no'} · host-evidence ${s.hostEvidence ? 'yes' : 'no'} · metric-gate ${s.metricGate ? 'yes' : 'no'} · experiment-ledger ${s.experimentLedger ? 'yes' : 'no'} · code-outline ${s.codeOutline ? 'yes' : 'no'} · rotate-muscle ${s.rotateMuscle ? 'yes' : 'no'} · muscle-manager ${s.muscleManager ? 'yes' : 'no'} · session-retro ${s.sessionRetro ? 'yes' : 'no'} · opencode-upgrade ${s.opencodeUpgrade ? 'yes' : 'no'} · research ${s.research} · envelope ${s.envelope ? 'yes' : 'no'} · autonomy ${s.autonomy ? 'yes' : 'no'} · ledger ${s.ledger ? 'yes' : 'no'} · pruned ${s.pruned}${pinSuffix}`);
+    console.log(`  skills ${s.skills} · agents ${s.agents} · commands ${s.commands} · plugin ${s.plugin ? 'yes' : 'no'} · tui ${s.tui} · spec-check ${s.specCheck ? 'yes' : 'no'} · host-evidence ${s.hostEvidence ? 'yes' : 'no'} · metric-gate ${s.metricGate ? 'yes' : 'no'} · rsi-gate ${s.rsiGate ? 'yes' : 'no'} · experiment-ledger ${s.experimentLedger ? 'yes' : 'no'} · code-outline ${s.codeOutline ? 'yes' : 'no'} · rotate-muscle ${s.rotateMuscle ? 'yes' : 'no'} · muscle-manager ${s.muscleManager ? 'yes' : 'no'} · session-retro ${s.sessionRetro ? 'yes' : 'no'} · opencode-upgrade ${s.opencodeUpgrade ? 'yes' : 'no'} · research ${s.research} · envelope ${s.envelope ? 'yes' : 'no'} · autonomy ${s.autonomy ? 'yes' : 'no'} · ledger ${s.ledger ? 'yes' : 'no'} · pruned ${s.pruned}${pinSuffix}`);
     console.log('restart OpenCode to pick up changes');
   } catch (err) {
     console.error(`[sdlc-lean] install failed: ${err.message}`);

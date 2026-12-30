@@ -12,6 +12,7 @@
     "dashboard": "node scripts/dashboard.mjs",
     "retro": "node scripts/session-retro.mjs",
     "muscle": "node scripts/muscle-manager.mjs",
+    "rsi": "node scripts/rsi-gate.mjs",
     "switch:muscle": "node scripts/switch-muscle.mjs",
     "verify": "npm run lint && npm run test"
   }

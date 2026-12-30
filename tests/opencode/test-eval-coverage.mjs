@@ -70,11 +70,11 @@ for (const name of [
   };
 }
 
-test('skills: exactly 56 top-level directories, all mapped', () => {
+test('skills: exactly 57 top-level directories, all mapped', () => {
   assert.equal(
     skillNames.length,
-    56,
-    `expected 56 top-level skill directories, found ${skillNames.length}`,
+    57,
+    `expected 57 top-level skill directories, found ${skillNames.length}`,
   );
   const mapped = Object.keys(SKILLS).sort();
   const missing = skillNames.filter((name) => !mapped.includes(name));
@@ -92,11 +92,11 @@ COMMANDS.determined = {
   reason: 'command doc is static markdown; flag source is the T1 plugin API, no model probe',
 };
 
-test('commands: exactly 10 .md stems, all mapped', () => {
+test('commands: exactly 11 .md stems, all mapped', () => {
   assert.equal(
     commandNames.length,
-    10,
-    `expected 10 command files, found ${commandNames.length}`,
+    11,
+    `expected 11 command files, found ${commandNames.length}`,
   );
   const mapped = Object.keys(COMMANDS).sort();
   const missing = commandNames.filter((name) => !mapped.includes(name));

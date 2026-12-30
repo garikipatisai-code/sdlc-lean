@@ -10,6 +10,7 @@ OpenCode SDLC suite. Source of truth: `.opencode/` + `scripts/`. Keep this file 
 - `.opencode/plugins/sdlc-lean.js` — zero-dep, V1+V2 compat, fail-open. Never add deps.
 - `scripts/validate-skills.mjs` (skill lint); `scripts/switch-muscle.mjs` + `scripts/rotate-muscle.mjs` + `scripts/muscle-manager.mjs` (`npm run muscle -- status|rate|select|exhaust|clear|set-tier`, global `~/.local/state/sdlc-lean/muscle-state.json` `0o600`, escalating daily `429` ladder `5m→30m→next UTC reset`, Turn-1 auto-promotion); `scripts/metric-gate.mjs`, `scripts/rsi-gate.mjs` (`npm run rsi`, `project-rsi`/`/rsi`, external repos only — hard exit `2` on `sdlc-lean`/config/state), `scripts/experiment-ledger.mjs`, `scripts/code-outline.mjs`, `scripts/session-retro.mjs` (`npm run retro`), `scripts/research/lit-search.mjs`; `scripts/spec-check.mjs` (`.sdlc/spec-gate.json`); `scripts/install-global.mjs` (`npm run install:global`, manifest-pruned, preserves runtime `muscle-pool.json` pin).
 - `tests/opencode/*.mjs`, `tests/scripts/*.mjs` (`node --test`); `tests/eval/*.mjs` (pure). `eval/run.mjs` dry by default (`--run` to spend), never in verify/CI.
+- `.agents/` Freebuff variant (10 `.ts` + `types/` + skills) — canonical bundle, validator `scripts/validate-freebuff-agents.mjs`. Trust warning: `.agents/*.ts` eval'd unsandboxed; inspect all `.ts` before trusting any clone.
 
 ## Commands
 

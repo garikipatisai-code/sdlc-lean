@@ -65,6 +65,7 @@ Full skill and agent reference: [USAGE.md](USAGE.md#5-skills--agents-reference).
 |---|---|
 | Skills (57) | Router, brainstorming, plans, TDD, debugging, verification, reviews, security, research, Project RSI (external repos only), docs, games, 16 thin domain skills. |
 | Agents (10) | `orchestrator`, `explorer`, `researcher`, `planner`, `implementer`, `test-writer`, `debugger`, `verifier`, `code-reviewer`, `security-reviewer`. All 9 subagents end with `"*_*"` MCP deny for lean Turn-1 schemas (`orchestrator` keeps `execute` open). |
+| Freebuff variant | `.agents/` — 10 AgentDefinition `.ts` (root `base3-free-deepseek-flash` + 9 workers), `types/`, skills; canonical bundle, loadable by Freebuff from repo root. |
 | Commands (11) | `/feature`, `/bugfix`, `/security-audit`, `/refactor`, `/reverse-engineer`, `/rsi`, `/game`, `/preview`, `/release`, `/sdlc-lean`, `/determined`. |
 | Research helpers | `scripts/research/`: protocol freeze, sha256 cache binding, device locks, clustering, phase ledger, `lit-search.mjs` (arXiv/OpenAlex). |
 | R&D helpers | `~/.config/opencode/scripts/`: `metric-gate.mjs` (multi-pillar regression lock), `rsi-gate.mjs` (`npm run rsi`, external-only Project RSI self-guard/dossier/diff/diff-oracle/ratchet), `experiment-ledger.mjs` (`.sdlc/experiments.jsonl`), `code-outline.mjs` (Python/JS/TS/Go/Rust anchors; pair with `ast-grep`/`rg`), `rotate-muscle.mjs` (pool failover), `muscle-manager.mjs` (`npm run muscle`, global daily quota state + Bayesian rating engine), `session-retro.mjs` (`npm run retro`, read-only DB summary), `opencode-upgrade.mjs` (upstream release audit). Runtime gates: live `429` retry-hook failover (escalating daily ladder + immediate `X-RateLimit-Reset`/`retryAfterMs`/`Retry-After` fail-fast), Turn-1 auto-promotion, MUSCLE shell repo-write guard, inline post-edit `ruff`/`node --check` feedback. |
@@ -98,6 +99,45 @@ npm run install:global
 The installer copies skills, agents, commands, plugin, TUI part, and research scripts into `~/.config/opencode/`. It prunes files an earlier install placed that no longer exist. Your own skills and config stay untouched. The manual equivalent is in [USAGE.md](USAGE.md#1-install).
 
 Update: `git pull && npm run install:global`. New machine: `git clone https://github.com/garikipatisai-code/sdlc-lean.git ~/sdlc-lean && cd ~/sdlc-lean && npm run install:global`.
+
+### Freebuff variant — `sdlc-lean/.agents/` canonical bundle
+
+Run `freebuff` from this repo root (the cwd where Freebuff loads `.agents/`) to load `sdlc-lean/.agents/` as the canonical bundle.
+
+> TRUST WARNING: `.agents/*.ts` are eval'd unsandboxed — inspect all `.ts` files before trusting any clone. Trust persists per directory. Prefer the trust-free global home install (copy once to `~/.agents`, reviewed).
+
+Global install commands (run from this repo root):
+
+Preflight — stop if your agent ids or types already exist:
+```sh
+ls ~/.agents/*.ts ~/.agents/types 2>/dev/null
+```
+
+Copy agents + types (explicit file copies — no nested `types/types/`):
+```sh
+mkdir -p "$HOME/.agents" "$HOME/.agents/types" "$HOME/.agents/skills"
+cp .agents/*.ts "$HOME/.agents/"
+cp .agents/types/*.ts "$HOME/.agents/types/"
+```
+
+Skills — collision-safe loop (NEVER overwrite pre-existing `~/.agents/skills` dirs):
+```sh
+for d in .agents/skills/*/; do
+  n=$(basename "$d")
+  if [ -e "$HOME/.agents/skills/$n" ]; then
+    echo "SKIP collision: $n"
+  else
+    cp -R "$d" "$HOME/.agents/skills/$n" || exit 1
+  fi
+done
+```
+
+Validate the installed copy:
+```sh
+node scripts/validate-freebuff-agents.mjs "$HOME/.agents"
+```
+
+Note: `npm run install:global` is OpenCode-only (`~/.config/opencode`) — not for Freebuff.
 
 > Inside this repo, OpenCode loads both global and project plugins. V1 reported a load failure; V2.0.22 loads both (TUI and headless). If it fails, remove `~/.config/opencode/plugins/sdlc-lean.js` — the local plugin covers this directory.
 

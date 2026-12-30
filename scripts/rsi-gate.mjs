@@ -47,7 +47,7 @@ const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 const BASE_SHA_RE = /^(?:[0-9a-f]{7,40}|HEAD(?:~\d{1,3}|\^\d{0,2})?)$/i;
 const CRITICAL_UNKNOWN_RE = /\bCRITICAL\s*:\s*UNKNOWN\b/i;
-const TEST_FILE_RE = /(?:^|\/)(?:tests?|__tests__|spec)\/|\.(?:test|spec)\.[a-z0-9]+$|_test\.(?:go|py|rs)$/i;
+const TEST_FILE_RE = /(?:^|\/)(?:tests?|__tests__|spec)\/|(?:^|\/)test_[^/]+\.py$|\.(?:test|spec)\.[a-z0-9]+$|_test\.(?:go|py|rs)$/i;
 const SKIP_MARKER_RE = /\b(?:it|test|describe)\.skip\b|\b(?:xit|xtest|xdescribe)\b|@pytest\.mark\.(?:skip|xfail)\b|@unittest\.skip\b|#\[ignore\b|\bt\.Skip(?:f|Now)?\s*\(/;
 const TRIVIAL_ASSERT_RE = /\bassert\s+True\b|\bassert\s*\(\s*true\s*\)|\bexpect\s*\(\s*true\s*\)\s*\.toBe\s*\(\s*true\s*\)|\bassert_eq!\s*\(\s*true\s*,\s*true\s*\)/i;
 const ASSERT_RE = /\bassert(?:\.|_eq!|_ne!|\s|\()|\bexpect\s*\(/;
@@ -1082,8 +1082,21 @@ export const verifyDiff = (root, { baseSha, tier = 1 } = {}, env = process.env, 
   if (patchRes.error || patchRes.status !== 0) {
     fail('git-error', `git diff -U0 failed: ${(patchRes.stderr || patchRes.error?.message || '').trim()}`, 2);
   }
+  const untrackedRes = runGit(target.root, ['ls-files', '--others', '--exclude-standard', '-z']);
+  if (untrackedRes.error || untrackedRes.status !== 0) {
+    fail('git-error', `git ls-files --others failed: ${(untrackedRes.stderr || untrackedRes.error?.message || '').trim()}`, 2);
+  }
 
   const changes = parseNameStatusZ(nameRes.stdout);
+  const trackedSet = new Set(changes.map((c) => c.file));
+  const untrackedFiles = String(untrackedRes.stdout || '')
+    .split('\0')
+    .map((f) => toPosix(f).trim())
+    .filter((f) => f !== '' && !trackedSet.has(f) && f !== '.sdlc' && !f.startsWith('.sdlc/'));
+  for (const uf of untrackedFiles) {
+    changes.push({ status: 'A', file: uf, untracked: true });
+  }
+
   const violations = [];
   const allowedGlobs = (tier >= 3 && charter.rewrite_paths.length > 0)
     ? [...charter.seams, ...charter.rewrite_paths]
@@ -1104,6 +1117,25 @@ export const verifyDiff = (root, { baseSha, tier = 1 } = {}, env = process.env, 
     }
     if (fileIsTest && ch.status === 'D') {
       violations.push({ code: 'test-deleted', file: ch.file, detail: 'deleted test file' });
+    }
+    if (fileIsTest && ch.untracked) {
+      try {
+        const absTest = containPath(target.root, ch.file, ch.file);
+        if (assertSafeExistingPath(target.root, absTest, ch.file, { kind: 'file' })) {
+          const content = readRegularFileSafe(absTest, ch.file, { maxBytes: MAX_DOSSIER_FILE_BYTES });
+          for (const line of content.split(/\r?\n/)) {
+            if (SKIP_MARKER_RE.test(line)) {
+              violations.push({ code: 'test-skip-added', file: ch.file, detail: `added skip/ignore marker: ${scrubPreview(line, 120)}` });
+            }
+            if (TRIVIAL_ASSERT_RE.test(line)) {
+              violations.push({ code: 'test-assertion-trivialized', file: ch.file, detail: `added trivial assertion: ${scrubPreview(line, 120)}` });
+            }
+          }
+        }
+      } catch {
+        // fail-closed: unreadable/symlinked untracked test file flags a violation
+        violations.push({ code: 'test-unreadable', file: ch.file, detail: 'untracked test file unreadable or symlinked' });
+      }
     }
     if (!(fileIsTest && ch.status === 'A')) {
       nonAdditiveTestCount += 1;
@@ -1511,15 +1543,19 @@ export const getRsiStatus = (root, env = process.env, opts = {}) => {
   const baseRel = '.sdlc/rsi/baseline.json';
   const baseAbs = containPath(target.root, baseRel, baseRel);
   if (assertSafeExistingPath(target.root, baseAbs, baseRel, { kind: 'file' })) {
-    const parsed = JSON.parse(readRegularFileSafe(baseAbs, baseRel));
-    baseline = {
-      schema: parsed.schema ?? null,
-      sha256: parsed.sha256 ?? null,
-      commit: parsed.commit ?? null,
-      metrics: isPlainObject(parsed.metrics)
-        ? Object.fromEntries(Object.entries(parsed.metrics).map(([k, v]) => [k, v?.value]))
-        : null,
-    };
+    try {
+      const parsed = JSON.parse(readRegularFileSafe(baseAbs, baseRel));
+      baseline = {
+        schema: parsed.schema ?? null,
+        sha256: parsed.sha256 ?? null,
+        commit: parsed.commit ?? null,
+        metrics: isPlainObject(parsed.metrics)
+          ? Object.fromEntries(Object.entries(parsed.metrics).map(([k, v]) => [k, v?.value]))
+          : null,
+      };
+    } catch {
+      baseline = { corrupt: true };
+    }
   }
 
   const history = readHistoryRows(target.root);
@@ -1595,20 +1631,20 @@ const parseCliArgs = (argv) => {
     if (arg === '--root') { opts.root = takeValue(arg, i); i += 1; }
     else if (arg === '--slug') { opts.slug = takeValue(arg, i); i += 1; }
     else if (arg === '--goal') { opts.goal = takeValue(arg, i); i += 1; }
-    else if (arg === '--seams') { opts.seams.push(takeValue(arg, i)); i += 1; }
+    else if (arg === '--seams' || arg === '--seam') { opts.seams.push(takeValue(arg, i)); i += 1; }
     else if (arg === '--protected') { opts.protectedPaths.push(takeValue(arg, i)); i += 1; }
     else if (arg === '--rewrite-paths') { opts.rewritePaths.push(takeValue(arg, i)); i += 1; }
     else if (arg === '--max-iterations') { opts.maxIterations = Number(takeValue(arg, i)); i += 1; }
     else if (arg === '--max-files') { opts.maxFilesPerIter = Number(takeValue(arg, i)); i += 1; }
-    else if (arg === '--deadline-utc') { opts.deadlineUtc = takeValue(arg, i); i += 1; }
+    else if (arg === '--deadline-utc' || arg === '--deadline') { opts.deadlineUtc = takeValue(arg, i); i += 1; }
     else if (arg === '--allow-tiers') { opts.allowTiers = splitCsv([takeValue(arg, i)]).map(Number); i += 1; }
     else if (arg === '--base') { opts.baseSha = takeValue(arg, i); i += 1; }
     else if (arg === '--tier') { opts.tier = Number(takeValue(arg, i)); i += 1; }
-    else if (arg === '--legacy') { opts.legacyRaw = takeValue(arg, i); i += 1; }
-    else if (arg === '--candidate') { opts.candidateRaw = takeValue(arg, i); i += 1; }
+    else if (arg === '--legacy' || arg === '--legacy-argv') { opts.legacyRaw = takeValue(arg, i); i += 1; }
+    else if (arg === '--candidate' || arg === '--candidate-argv') { opts.candidateRaw = takeValue(arg, i); i += 1; }
     else if (arg === '--corpus') { opts.corpusPath = takeValue(arg, i); i += 1; }
     else if (arg === '--mode') { opts.mode = takeValue(arg, i); i += 1; }
-    else if (arg === '--tolerance') { opts.tolerance = Number(takeValue(arg, i)); i += 1; }
+    else if (arg === '--tolerance' || arg === '--tol') { opts.tolerance = Number(takeValue(arg, i)); i += 1; }
     else if (arg === '--timeout-ms') { opts.timeoutMs = Number(takeValue(arg, i)); i += 1; }
     else if (arg === '--baseline') { opts.baselinePath = takeValue(arg, i); i += 1; }
     else if (arg === '--current') { opts.currentPath = takeValue(arg, i); i += 1; }
@@ -1759,5 +1795,5 @@ const main = () => {
   }
 };
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isMain = process.argv[1] && safeRealpath(process.argv[1]) === safeRealpath(fileURLToPath(import.meta.url));
 if (isMain) main();

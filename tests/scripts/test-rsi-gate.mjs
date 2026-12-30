@@ -501,3 +501,40 @@ test('CLI --help, self-target exit 2, status --json, and global-installed siblin
   assert.equal(parsed.charter, null);
   assert.equal(parsed.history.ratchets, 0);
 });
+
+test('verifyDiff catches untracked seam escapes, protected files, skipped untracked tests, and pytest test_*.py', (t) => {
+  const ext = makeExternalGitRepo(t);
+  rsi.initCharter({ root: ext, slug: 'untracked-guard', goal: 'Catch untracked bypasses', seams: ['src/**'] });
+  const baseSha = git(ext, ['rev-parse', 'HEAD']);
+
+  // Untracked .sdlc/rsi/* scratch alone must NOT false-fail verifyDiff
+  assert.equal(rsi.verifyDiff(ext, { baseSha, tier: 1 }).ok, true);
+
+  // Untracked file outside seam is caught before git add
+  fs.mkdirSync(path.join(ext, 'other'), { recursive: true });
+  fs.writeFileSync(path.join(ext, 'other', 'sneaky.js'), 'export const x = 1;\n');
+  const esc = rsi.verifyDiff(ext, { baseSha, tier: 1 });
+  assert.equal(esc.ok, false);
+  assert.ok(esc.violations.some((v) => v.code === 'seam-escape' && v.file === 'other/sneaky.js'));
+  fs.rmSync(path.join(ext, 'other'), { recursive: true, force: true });
+
+  // Untracked .opencode/** protected file is caught before git add
+  fs.mkdirSync(path.join(ext, '.opencode', 'plugins'), { recursive: true });
+  fs.writeFileSync(path.join(ext, '.opencode', 'plugins', 'evil.js'), '// evil\n');
+  const prot = rsi.verifyDiff(ext, { baseSha, tier: 1 });
+  assert.equal(prot.ok, false);
+  assert.ok(prot.violations.some((v) => v.code === 'protected-path'));
+  fs.rmSync(path.join(ext, '.opencode'), { recursive: true, force: true });
+
+  // Untracked pytest test_*.py outside tests/ with @pytest.mark.skip is caught
+  fs.writeFileSync(path.join(ext, 'test_root_skip.py'), '@pytest.mark.skip\ndef test_a():\n    assert 1 == 1\n');
+  const sk = rsi.verifyDiff(ext, { baseSha, tier: 1 });
+  assert.equal(sk.ok, false);
+  assert.ok(sk.violations.some((v) => v.code === 'test-skip-added' && v.file === 'test_root_skip.py'));
+  fs.unlinkSync(path.join(ext, 'test_root_skip.py'));
+
+  // CLI flag alias --seam works
+  const aliasRes = runCli(['init', '--root', ext, '--slug', 'alias-ok', '--goal', 'Check --seam alias', '--seam', 'src/**', '--force', '--json']);
+  assert.equal(aliasRes.status, 0, aliasRes.stderr);
+  assert.deepEqual(JSON.parse(aliasRes.stdout).charter.seams, ['src/**']);
+});
